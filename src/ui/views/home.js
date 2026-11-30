@@ -1,0 +1,74 @@
+// Kişisel dashboard
+import { esc, confirmBox } from '../dom.js';
+import { fmtDay, fmtDur } from '../../engine/dates.js';
+import { weekStats, monthStats, weekStreak, personalRecords, measurements, generateProposals } from '../../engine/progress.js';
+import { completion, finishSession } from '../../engine/session.js';
+import { EXERCISE_BY_ID } from '../../data/exercises.js';
+import { modeTag, planSummary, fmtMin } from '../fmt.js';
+import { COURSE } from '../../data/boxing.js';
+
+export function render(app, main) {
+  const p = app.p, d = app.today();
+  // ilerleme önerilerini güncel tut (onay bekler)
+  const fresh = generateProposals(p, d);
+  if (fresh.length) app.update((pp) => pp.proposals.push(...fresh));
+  const plan = app.plan(d), ck = p.checkins[d], act = p.active;
+  const session = p.sessions.filter((s) => s.date === d && s.status !== 'active').pop();
+  const wk = weekStats(p, d), mo = monthStats(p, d), streak = weekStreak(p, d);
+  const pending = p.proposals.filter((x) => x.status === 'pending').length;
+  const ms = measurements(p), lastM = ms[ms.length - 1];
+  const prs = personalRecords(p).slice(0, 4);
+  const course = app.isCourseDay(d), trainDay = app.isTrainingDay(d);
+
+  let today;
+  if (plan?.mode === 'stop') {
+    today = `<div class="card" style="border-color:var(--bad)"><h2>Bugün antrenman önerilmiyor</h2><p>${esc(plan.reasons[0])}</p><button class="btn" data-a="checkin">Durumu güncelle</button></div>`;
+  } else if (session) {
+    today = `<div class="card hero"><div class="row between"><h2>Bugün tamamlandı</h2><span class="tag">${session.status === 'completed' ? 'Tamam' : 'Kısmi'}</span></div>
+      <p class="muted">${fmtDur(session.activeSec)} aktif süre · tamamlanma %${Math.round(completion(session) * 100)}</p>
+      <div class="row" style="margin-top:10px"><a class="btn white" href="#/gelisim">Gelişimi gör</a><button class="btn ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" data-a="again">Yeni plan</button></div></div>`;
+  } else {
+    const restDay = !plan && !trainDay && !course;
+    today = `<div class="card hero"><div class="row between"><span class="muted small">${esc(fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>${course ? '<span class="tag">Boks kursu günü</span>' : ''}</div>
+      <h1 style="margin:6px 0 2px">${restDay ? 'Dinlenme günü' : 'Bugünkü antrenman'}</h1>
+      <p class="muted">${restDay ? 'Dinlenmek de antrenmanın parçası. İstersen kısa ve hafif bir seans yapabilirsin.' : plan ? esc(planSummary(plan)) : `Hedef süre ${p.info.dailyMinutes} dk`}</p>
+      ${plan ? `<div class="row" style="margin:6px 0">${modeTag(plan.mode)}</div>` : ''}
+      <button class="btn big white" data-a="start" style="margin-top:12px">${restDay ? 'Hafif seans başlat' : '▶ Antrenmanı başlat'}</button>
+      <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" data-a="checkin">${ck ? 'Durumu güncelle' : 'Günlük durum'}</button><a class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" href="#/antrenman">Planı düzenle</a></div></div>`;
+  }
+
+  main.innerHTML = `
+  ${act ? `<div class="card" style="border-color:var(--warn)"><h3>Yarım kalan antrenman</h3><p class="muted small">${esc(fmtDay(act.session.date))} · %${Math.round(completion(act.session) * 100)} tamamlandı</p>
+    <div class="row"><a class="btn primary grow" href="#/run">Devam et</a><button class="btn grow" data-a="finishActive">Kaydet ve bitir</button></div></div>` : ''}
+  ${today}
+  <div class="card"><div class="row between"><h2>Bu hafta</h2><span class="muted small">${streak ? `${streak} haftalık seri` : 'Haftalık hedef'}</span></div>
+    <div class="grid3" style="margin-top:10px"><div class="stat"><b>${wk.sessions}/${wk.target}</b><span>antrenman</span></div><div class="stat"><b>${wk.minutes}</b><span>dakika</span></div><div class="stat"><b>%${Math.round(wk.completion * 100)}</b><span>tamamlanma</span></div></div>
+    <div class="bar" style="margin-top:12px"><i style="width:${Math.min(100, (wk.sessions / wk.target) * 100)}%"></i></div>
+    <p class="muted small" style="margin-top:8px">Bu ay: ${mo.sessions} antrenman · ${mo.minutes} dk${p.id === 'YC' && mo.rounds ? ` · ${mo.rounds} round` : ''}</p></div>
+  ${pending ? `<a class="card" style="display:block;text-decoration:none;color:inherit;border-color:var(--accent)" href="#/gelisim"><b>${pending} ilerleme önerisi</b> onayını bekliyor →</a>` : ''}
+  <div class="grid2">
+    ${p.id === 'YC' ? `<a class="card flat" style="text-decoration:none;color:inherit;margin:0" href="#/boks"><h3>🥊 Boks Akademisi</h3><p class="muted small">Ders ${p.boxing.currentLesson}: ${esc((p.boxing.course || COURSE).find((l) => l.n === p.boxing.currentLesson)?.title || '')}</p></a>`
+    : `<a class="card flat" style="text-decoration:none;color:inherit;margin:0" href="#/mobilite"><h3>🧘 Mobilite &amp; Pilates</h3><p class="muted small">5–30 dk nazik rutinler</p></a>`}
+    <a class="card flat" style="text-decoration:none;color:inherit;margin:0" href="#/birlikte"><h3>👥 Birlikte spor</h3><p class="muted small">Ortak zamanlayıcı, kişiye özel hareket</p></a>
+  </div>
+  <div class="card"><div class="row between"><h2>Son ölçüm</h2><a class="small" href="#/gelisim">Ekle</a></div>
+    ${lastM ? `<div class="grid3" style="margin-top:10px">${lastM.weight != null ? `<div class="stat"><b>${lastM.weight}</b><span>kg</span></div>` : ''}${lastM.fat != null ? `<div class="stat"><b>%${lastM.fat}</b><span>yağ (tahmini)</span></div>` : ''}${lastM.muscle != null ? `<div class="stat"><b>%${lastM.muscle}</b><span>kas (tahmini)</span></div>` : ''}</div><p class="muted small">${esc(fmtDay(lastM.date))}</p>` : '<p class="muted small">Henüz ölçüm yok.</p>'}</div>
+  ${prs.length ? `<div class="card"><h2>Kişisel rekorlar</h2><ul class="list" style="margin-top:6px">${prs.map((r) => `<li><span class="grow">${esc(EXERCISE_BY_ID[r.exId].name)}</span><b class="num">${r.reps ? r.reps + ' tekrar' : r.dur + ' sn'}${r.weight ? ' · ' + r.weight + ' kg' : ''}</b></li>`).join('')}</ul></div>` : ''}
+  ${p.id === 'YHC' ? `<div class="note small">Boyun ve eklem ağrıların için bir hekim ya da fizyoterapist değerlendirmesi öneririz. Bu uygulama teşhis koymaz ve iyileşme garantisi vermez. Uyuşma, güç kaybı, baş dönmesi veya kola/bacağa yayılan ağrı olursa antrenmanı bırak ve profesyonel destek al.</div>` : ''}`;
+
+  main.onclick = async (e) => {
+    const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+    if (a === 'checkin') app.checkin();
+    if (a === 'start') {
+      if (!p.checkins[d]) return app.checkin({ then: (pl) => (pl.mode === 'stop' ? app.render() : app.go('#/run')) });
+      const pl = app.ensurePlan(d); if (pl.mode === 'stop') return app.render();
+      app.go('#/run');
+    }
+    if (a === 'again') { app.ensurePlan(d, { force: true }); app.go('#/antrenman'); }
+    if (a === 'finishActive' && (await confirmBox('Yarım kalan antrenman şu ana kadarki kayıtlarla kaydedilsin mi?', 'Kaydet'))) {
+      app.update((pp) => { const s = finishSession(pp.active.session, { status: 'partial', activeSec: pp.active.activeSec || pp.active.session.activeSec }); pp.sessions.push(s); pp.active = null; });
+      app.toast('Kısmi antrenman kaydedildi'); app.render();
+    }
+  };
+  void fmtMin;
+}

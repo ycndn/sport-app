@@ -1,0 +1,148 @@
+// Uygulama kabuğu: durum, yönlendirme, profil seçimi/kilit, ortak eylemler (plan, check-in).
+import { createStore } from './engine/store.js';
+import { planDay } from './engine/planner.js';
+import { dayKey, weekday } from './engine/dates.js';
+import { esc, modal, toast, icon, $ } from './ui/dom.js';
+import { REGIONS, RED_FLAGS, DURATIONS } from './data/constants.js';
+import * as Home from './ui/views/home.js';
+import * as Workout from './ui/views/workout.js';
+import * as Run from './ui/views/run.js';
+import * as Library from './ui/views/library.js';
+import * as Calendar from './ui/views/calendar.js';
+import * as Progress from './ui/views/progress.js';
+import * as Profile from './ui/views/profile.js';
+import * as Boxing from './ui/views/boxing.js';
+import * as Mobility from './ui/views/mobility.js';
+import * as Together from './ui/views/together.js';
+
+const store = createStore();
+const unlocked = new Set();
+let cleanup = null;
+
+export const app = {
+  store, unlocked,
+  today: () => dayKey(),
+  get pid() { return store.settings().active; },
+  get p() { return store.profile(app.pid); },
+  update(fn, opts) { return store.update(app.pid, fn, opts); },
+  go(h) { if (location.hash === h) render(); else location.hash = h; },
+  render: () => render(),
+  toast,
+  plan(date = app.today()) { return app.p.plans[date] || null; },
+  savePlan(plan) { app.update((p) => { plan.updatedAt = new Date().toISOString(); p.plans[plan.date] = plan; }); return plan; },
+  // Plan yoksa (veya check-in sonrası düzenlenmemişse) varsayılan süreyle üretir
+  ensurePlan(date = app.today(), { minutes, force = false } = {}) {
+    const cur = app.plan(date);
+    if (cur && !force) return cur;
+    const p = app.p;
+    const m = minutes || cur?.minutes || p.info.dailyMinutes || 20;
+    return app.savePlan(planDay(p, { date, minutes: m, checkin: p.checkins[date] || null }));
+  },
+  isTrainingDay(date = app.today()) { const p = app.p; return (p.info.days || []).includes(weekday(date)); },
+  isCourseDay(date = app.today()) { const p = app.p; return p.id === 'YC' && (p.info.courseDays || []).includes(weekday(date)); },
+  checkin: openCheckin,
+};
+
+// ---- Günlük durum kontrolü ----
+function openCheckin({ then } = {}) {
+  const p = app.p, d = app.today(), c = p.checkins[d] || {};
+  const regions = [...new Set([...(p.info.limitations || []), ...Object.keys(c.pain || {}), 'boyun', 'omuz', 'bel', 'diz'])];
+  const minutes = app.plan(d)?.minutes || p.info.dailyMinutes || 20;
+  const scale = (name, val, lo, hi, labels) => `<div class="chips" data-scale="${name}">${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).map((v) => `<button type="button" class="chip ${v === val ? 'on' : ''}" data-act="sc" data-name="${name}" data-v="${v}">${labels ? labels[v - lo] : v}</button>`).join('')}</div>`;
+  const st = { energy: c.energy ?? 3, fatigue: c.fatigue ?? 2, soreness: c.soreness ?? 0, minutes };
+  const m = modal(`<h2>Bugün nasılsın?</h2><p class="muted small">Plan bu yanıtlara göre ayarlanır. Teşhis değildir.</p>
+    <label class="f">Bugün ayırabileceğin süre (dk)</label>${scaleMinutes(minutes)}
+    <label class="f">Enerji</label>${scale('energy', st.energy, 1, 5, ['Çok düşük', 'Düşük', 'Normal', 'İyi', 'Çok iyi'])}
+    <label class="f">Yorgunluk</label>${scale('fatigue', st.fatigue, 1, 5, ['Yok', 'Az', 'Orta', 'Yüksek', 'Çok yüksek'])}
+    <label class="f">Kas hassasiyeti</label>${scale('soreness', st.soreness, 0, 3, ['Yok', 'Hafif', 'Orta', 'Belirgin'])}
+    <label class="f">Ağrı (0 = yok, 10 = en şiddetli)</label>
+    <div class="stack">${regions.map((r) => `<div class="row"><span class="grow">${REGIONS[r]}</span><input type="range" min="0" max="10" value="${c.pain?.[r] ?? 0}" data-pain="${r}" style="max-width:55%" aria-label="${REGIONS[r]} ağrısı"><b class="num" style="width:24px;text-align:right" data-pv="${r}">${c.pain?.[r] ?? 0}</b></div>`).join('')}</div>
+    <label class="f">Bu belirtilerden biri var mı?</label>
+    <div class="stack">${RED_FLAGS.map((f) => `<label class="row small"><input type="checkbox" data-flag="${f.id}" ${c.redFlags?.includes(f.id) ? 'checked' : ''}> ${f.label}</label>`).join('')}</div>
+    <div class="row" style="margin-top:16px"><button class="btn grow" data-act="close">Vazgeç</button><button class="btn primary grow" data-act="save">Kaydet</button></div>`,
+  (act, b, sheet) => {
+    if (act === 'sc') { st[b.dataset.name] = +b.dataset.v; sheet.querySelectorAll(`[data-name="${b.dataset.name}"]`).forEach((x) => x.classList.toggle('on', x === b)); return; }
+    if (act === 'min') { st.minutes = +b.dataset.v; sheet.querySelectorAll('[data-act="min"]').forEach((x) => x.classList.toggle('on', x === b)); const cu = sheet.querySelector('[data-custom]'); if (cu) cu.value = ''; return; }
+    if (act === 'save') {
+      const cu = +sheet.querySelector('[data-custom]').value; if (cu >= 3 && cu <= 180) st.minutes = cu;
+      const pain = {}; sheet.querySelectorAll('[data-pain]').forEach((i) => { if (+i.value > 0) pain[i.dataset.pain] = +i.value; });
+      const redFlags = [...sheet.querySelectorAll('[data-flag]:checked')].map((i) => i.dataset.flag);
+      app.update((pp) => { pp.checkins[d] = { energy: st.energy, fatigue: st.fatigue, soreness: st.soreness, pain, redFlags, minutes: st.minutes, updatedAt: new Date().toISOString() }; });
+      const plan = app.ensurePlan(d, { minutes: st.minutes, force: !app.plan(d)?.edited || app.plan(d)?.minutes !== st.minutes });
+      if (plan.mode === 'stop') toast('Bugün antrenman önerilmiyor — ayrıntı ana sayfada.'); else toast('Plan güncellendi');
+      then ? then(plan) : render();
+      return true;
+    }
+  });
+  m.el.addEventListener('input', (e) => { const r = e.target.dataset.pain; if (r) m.el.querySelector(`[data-pv="${r}"]`).textContent = e.target.value; });
+}
+function scaleMinutes(cur) {
+  return `<div class="chips">${DURATIONS.map((v) => `<button type="button" class="chip ${v === cur ? 'on' : ''}" data-act="min" data-v="${v}">${v}</button>`).join('')}<input type="number" inputmode="numeric" min="3" max="180" placeholder="Özel" data-custom style="width:90px;min-height:38px" value="${DURATIONS.includes(cur) ? '' : cur}" aria-label="Özel süre (dk)"></div>`;
+}
+
+// ---- Kabuk ----
+const NAV = [['#/', 'Ana Sayfa', 'home'], ['#/antrenman', 'Antrenman', 'dumbbell'], ['#/hareketler', 'Hareketler', 'run'], ['#/takvim', 'Takvim', 'calendar'], ['#/gelisim', 'Gelişim', 'chart'], ['#/profil', 'Profil', 'user']];
+const ROUTES = {
+  '': Home, antrenman: Workout, run: Run, hareketler: Library, hareket: Library, takvim: Calendar, gelisim: Progress, profil: Profile, kurulum: Profile, boks: Boxing, mobilite: Mobility, birlikte: Together,
+};
+const TITLES = { '': 'Ana Sayfa', antrenman: 'Antrenman', hareketler: 'Hareketler', hareket: 'Hareket', takvim: 'Takvim', gelisim: 'Gelişim', profil: 'Profil', kurulum: 'Başlangıç değerlendirmesi', boks: 'Boks Akademisi', mobilite: 'Mobilite ve Pilates', birlikte: 'Birlikte Spor' };
+
+function applyTheme() {
+  const s = store.settings(), r = document.documentElement;
+  if (s.theme === 'auto') r.removeAttribute('data-theme'); else r.dataset.theme = s.theme;
+  if (app.pid) r.dataset.profile = app.pid;
+  $('meta[name=theme-color]').content = app.pid === 'YHC' ? '#0e9f8e' : '#f0532d';
+}
+
+function welcome(main) {
+  document.body.classList.add('focus');
+  main.innerHTML = `<div class="lock"><h1>YC &amp; YHC Spor</h1><p class="muted">Bu telefon kimin? Her telefon kendi sahibinin profiliyle açılır; diğer profile geçiş her zaman mümkün.</p>
+    <div class="grid2" style="width:100%;max-width:360px"><button class="btn big primary" data-who="YC">YC</button><button class="btn big" data-who="YHC" style="background:#0e9f8e;color:#fff;border-color:#0e9f8e">YHC</button></div>
+    <p class="muted small">Sağlık verilerin yalnızca bu cihazda saklanır.</p></div>`;
+  main.onclick = (e) => { const w = e.target.closest('[data-who]')?.dataset.who; if (!w) return; store.setSetting('owner', w); store.setSetting('active', w); unlocked.add(w); location.hash = store.profile(w).setupDone ? '#/' : '#/kurulum'; render(); };
+}
+function lockScreen(main, pid) {
+  document.body.classList.add('focus');
+  main.innerHTML = `<form class="lock" id="pinf"><h2>${esc(store.profile(pid).name)} profili kilitli</h2><input class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="PIN" autofocus>
+    <button class="btn primary">Aç</button>${Object.keys(store.data.profiles).filter((x) => x !== pid).map((x) => `<button type="button" class="btn ghost" data-sw="${x}">${esc(store.profile(x).name)} profiline geç</button>`).join('')}</form>`;
+  main.onclick = (e) => { const sw = e.target.closest('[data-sw]')?.dataset.sw; if (sw) { store.setSetting('active', sw); render(); } };
+  $('#pinf').onsubmit = async (e) => { e.preventDefault(); if (await store.checkPin(pid, e.target.querySelector('input').value)) { unlocked.add(pid); render(); } else toast('PIN yanlış'); };
+}
+function switchProfile() {
+  const ids = Object.keys(store.data.profiles);
+  modal(`<h2>Profil seç</h2><div class="stack" style="margin-top:12px">${ids.map((id) => `<button class="btn big ${id === app.pid ? 'primary' : ''}" data-act="sw" data-id="${id}">${esc(store.profile(id).name)}${store.settings().owner === id ? ' <span class="small">(bu telefon)</span>' : ''}${store.profile(id).pin ? ' 🔒' : ''}</button>`).join('')}</div>`,
+    (act, b) => { if (act === 'sw') { store.setSetting('active', b.dataset.id); location.hash = '#/'; render(); return true; } });
+}
+
+function render() {
+  cleanup?.(); cleanup = null;
+  const main = $('#main'), top = $('#top'), nav = $('#nav');
+  main.onclick = null; main.oninput = null; main.onchange = null; main.onsubmit = null;
+  document.body.classList.remove('focus');
+  applyTheme();
+  if (!store.settings().owner || !app.pid) return welcome(main);
+  const pid = app.pid;
+  if (store.profile(pid).pin && !unlocked.has(pid)) return lockScreen(main, pid);
+  const [route, ...params] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (!store.profile(pid).setupDone && route !== 'kurulum') { location.replace('#/kurulum'); return render(); }
+  const view = ROUTES[route] || Home;
+  top.innerHTML = `<div class="title">${esc(TITLES[route] ?? '')}</div><button class="chip-btn" id="swBtn" aria-label="Profil değiştir"><span class="dot"></span>${esc(app.p.name)}</button><button class="icon-btn" id="thBtn" aria-label="Tema değiştir">◐</button>`;
+  $('#swBtn').onclick = switchProfile;
+  $('#thBtn').onclick = () => { const order = ['auto', 'light', 'dark'], s = store.settings(); store.setSetting('theme', order[(order.indexOf(s.theme) + 1) % 3]); applyTheme(); toast('Tema: ' + { auto: 'sistem', light: 'açık', dark: 'koyu' }[store.settings().theme]); };
+  const base = '#/' + (route === 'hareket' ? 'hareketler' : ['boks', 'mobilite', 'birlikte', 'run'].includes(route) ? 'antrenman' : route === 'kurulum' ? 'profil' : route);
+  nav.innerHTML = NAV.map(([h, l, i]) => `<a href="${h}" class="${h === base || (h === '#/' && base === '#/') ? 'on' : ''}">${icon(i)}<span>${l}</span></a>`).join('');
+  try {
+    cleanup = view.render(app, main, params, route) || null;
+  } catch (err) {
+    console.error(err);
+    main.innerHTML = `<div class="card"><h2>Bir hata oluştu</h2><p class="muted small">${esc(err.message)}</p><a class="btn" href="#/">Ana sayfaya dön</a></div>`;
+  }
+  if (!store.isPersistent()) main.insertAdjacentHTML('afterbegin', `<div class="note warn small">Tarayıcı depolamasına erişilemiyor (gizli pencere olabilir). Veriler kapatınca kaybolur.</div>`);
+  if (store.data.recovered) main.insertAdjacentHTML('afterbegin', `<div class="note bad small">Kayıtlı veri okunamadı ve yedeklenip sıfırlandı: ${esc(store.data.recovered)}</div>`);
+}
+
+window.addEventListener('hashchange', render);
+store.onChange(() => applyTheme());
+if (store.settings().owner && !store.profile(store.settings().owner).pin) unlocked.add(store.settings().owner);
+render();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

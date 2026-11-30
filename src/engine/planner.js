@@ -1,0 +1,300 @@
+// WorkoutPlanner: deterministik (rastgelelik yok), API gerektirmez. Aynı girdi → aynı plan.
+// Isınma + ana bölüm + soğuma + set arası dinlenme + geçişler seçilen toplam süreye dahildir.
+import { EXERCISE_BY_ID, resolve, check, baseDose, itemSeconds, painThreshold } from './exercises.js';
+import { addDays, weekday, diffDays, uid } from './dates.js';
+import { RED_FLAGS } from '../data/constants.js';
+import { FUNDAMENTALS } from '../data/boxing.js';
+
+const PRIORITY = {
+  YC: {
+    boxing: ['one-two', 'jab', 'cross', 'footwork', 'uppercut', 'slip', 'headball', 'roll', 'guard'],
+    push: ['pushup', 'knee-pushup', 'wall-pushup'], pull: ['pullup', 'negative-pullup', 'db-row', 'band-row'],
+    legs: ['squat', 'glute-bridge'], core: ['plank', 'dead-bug', 'bird-dog'], conditioning: ['shadow'], grip: ['grip'], mobility: ['cat-cow', 'bird-dog'],
+  },
+  YHC: {
+    posture: ['chin-tuck', 'band-row'], mobility: ['cat-cow', 'neck-tilt'], core: ['dead-bug', 'bird-dog', 'pilates-ball-squeeze', 'plank'],
+    legs: ['glute-bridge', 'half-squat'], pull: ['band-row', 'db-row'], push: ['wall-pushup', 'lateral-raise', 'knee-pushup'], balance: ['single-leg'], grip: ['grip'],
+  },
+};
+const GROUPS = {
+  YC: ['boxing', 'push', 'pull', 'legs', 'core', 'conditioning', 'grip'],
+  YHC: ['mobility', 'posture', 'core', 'legs', 'pull', 'balance', 'push', 'grip'],
+};
+const WARMUP = { YC: ['marching', 'cat-cow', 'guard'], YHC: ['breathing', 'neck-tilt', 'chin-tuck', 'cat-cow', 'marching'] };
+const COOLDOWN = { YC: ['child-pose', 'breathing'], YHC: ['child-pose', 'breathing', 'neck-tilt'] };
+const GROUP_NAMES = { boxing: 'boks tekniği', push: 'itiş', pull: 'çekiş', legs: 'bacak/kalça', core: 'core', conditioning: 'kondisyon', grip: 'kavrama', mobility: 'mobilite', posture: 'duruş', balance: 'denge' };
+
+export function phaseBudget(totalSec) {
+  const warm = Math.min(420, Math.max(45, Math.round(totalSec * 0.15)));
+  const cool = Math.min(300, Math.max(40, Math.round(totalSec * 0.12)));
+  return { warm, cool, main: Math.max(0, totalSec - warm - cool) };
+}
+
+// Günün durumu: güvenlik, check-in ve boks kursu takvimine göre mod.
+export function assessDay(profile, date, checkin) {
+  const reasons = [], info = profile.info;
+  const flags = (checkin?.redFlags || []).filter((f) => RED_FLAGS.some((r) => r.id === f));
+  if (flags.length) return { mode: 'stop', reasons: ['Bildirdiğin belirti(ler) nedeniyle bugün antrenman önerilmiyor. Lütfen bir hekim veya fizyoterapiste danış.'], flags };
+  const pain = checkin?.pain || {}, maxPain = Math.max(0, ...Object.values(pain).map(Number));
+  let mode = 'normal', maxIntensity = profile.id === 'YHC' ? 1 : 3, factor = 1;
+  if (maxPain >= 7) return { mode: 'rest', maxIntensity: 1, factor: 0.5, pain, reasons: [`Ağrı ${maxPain}/10: bugün dinlenme ve yalnızca nefes/hafif gevşeme öneriliyor. Ağrı sürerse sağlık profesyoneline danış.`] };
+  const light = [];
+  if (checkin) {
+    if (checkin.energy <= 2) light.push('enerji düşük');
+    if (checkin.fatigue >= 4) light.push('yorgunluk yüksek');
+    if (checkin.soreness >= 2) light.push('kas hassasiyeti var');
+    if (maxPain >= painThreshold(profile.id)) light.push(`ağrı ${maxPain}/10`);
+  }
+  if (light.length) { mode = 'light'; maxIntensity = 1; factor = 0.7; reasons.push('Hafif antrenman: ' + light.join(', ') + '. Hacim azaltıldı, yoğun hareketler çıkarıldı.'); }
+  if (Object.keys(pain).some((r) => pain[r] >= painThreshold(profile.id))) reasons.push('Ağrılı bölgeyi yükleyen hareketler bugünkü plandan çıkarıldı.');
+  if (profile.id === 'YC') {
+    const wd = weekday(date), cd = info.courseDays || [];
+    if (cd.includes(wd)) { mode = mode === 'light' ? 'light' : 'course'; maxIntensity = 1; reasons.push('Bugün boks kursu var: evde yalnızca hafif mobilite ve core; asıl yük kursta.'); }
+    else if (cd.includes((wd + 6) % 7)) { maxIntensity = Math.min(maxIntensity, 2); reasons.push('Dün kurs vardı: toparlanma için yüksek yoğunluklu kondisyon çıkarıldı.'); }
+    else if (cd.includes((wd + 1) % 7)) { maxIntensity = Math.min(maxIntensity, 2); reasons.push('Yarın kurs var: kursa dinç gitmen için orta yoğunluk.'); }
+  }
+  return { mode, maxIntensity, factor, pain, reasons };
+}
+
+function recentFocusLoad(profile, date, days = 7) {
+  const load = {};
+  for (const s of profile.sessions || []) {
+    if (!s.date || diffDays(s.date, date) < 1 || diffDays(s.date, date) > days) continue;
+    for (const e of Object.values(s.entries || {})) {
+      const ex = EXERCISE_BY_ID[e.exId]; if (!ex) continue;
+      const done = (e.sets || []).filter((x) => x.done).length;
+      load[ex.focus] = (load[ex.focus] || 0) + done;
+    }
+  }
+  return load;
+}
+const dayNum = (date) => Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86400000);
+
+function makeItem(ex, profile, phase, factor, from) {
+  const d = baseDose(ex, profile);
+  const it = { uid: uid('it'), exId: ex.id, phase, sets: d.sets, reps: d.reps, dur: d.dur, rest: d.rest, weight: d.weight, band: d.band ?? null, status: 'todo' };
+  if (from) it.sub = from.id;
+  if (phase !== 'main') { it.sets = 1; it.rest = 0; if (ex.mode === 'reps') it.reps = Math.max(ex.limits.reps[0], Math.min(it.reps, 8)); }
+  if (factor < 1 && phase === 'main') {
+    if (ex.mode === 'reps') it.reps = Math.max(ex.limits.reps?.[0] || 1, Math.round(it.reps * 0.8));
+    else it.dur = Math.max(ex.limits.dur?.[0] || 10, Math.round((it.dur * 0.8) / 5) * 5);
+  }
+  it.target = it.sets; // hedef set sayısı (doldurma öncesi)
+  return it;
+}
+
+// Bir bölümü bütçe içinde doldurur. Önce her hareketten 1 set, sonra setler hedefe kadar, sonra süreli hareketler uzatılır.
+function fillPhase(cands, budget, phase) {
+  const items = [];
+  let used = 0;
+  for (const it of cands) {
+    const one = { ...it, sets: 1 };
+    const ex = EXERCISE_BY_ID[it.exId];
+    if (ex.mode === 'time' && used + itemSeconds(one) > budget) one.dur = ex.limits.dur?.[0] || one.dur;
+    const s = itemSeconds(one);
+    if (used + s <= budget) { items.push(one); used += s; }
+  }
+  const grow = (limitFn) => {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const it of items) {
+        if (it.sets >= limitFn(it)) continue;
+        const before = itemSeconds(it), after = itemSeconds({ ...it, sets: it.sets + 1 });
+        if (used - before + after <= budget) { it.sets++; used += after - before; changed = true; }
+      }
+    }
+  };
+  if (phase === 'main') { grow((it) => it.target); grow((it) => EXERCISE_BY_ID[it.exId].limits.sets?.[1] || it.target); }
+  // süreli hareketlerin süresini 5 sn adımlarla uzat
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const it of items) {
+      const ex = EXERCISE_BY_ID[it.exId]; if (ex.mode !== 'time') continue;
+      const max = ex.limits.dur?.[1] || it.dur;
+      if (it.dur + 5 > max) continue;
+      const before = itemSeconds(it), after = itemSeconds({ ...it, dur: it.dur + 5 });
+      if (used - before + after <= budget) { it.dur += 5; used += after - before; changed = true; }
+    }
+  }
+  return { items, used };
+}
+
+export function planDay(profile, { date, minutes, checkin = null } = {}) {
+  const day = assessDay(profile, date, checkin);
+  const base = { id: uid('pl'), date, profileId: profile.id, minutes, createdAt: new Date().toISOString(), edited: false };
+  if (day.mode === 'stop') return { ...base, mode: 'stop', items: [], totalSec: 0, reasons: day.reasons };
+  const total = Math.round(minutes * 60);
+  const ctx = { pain: day.pain, maxIntensity: day.maxIntensity };
+  const reasons = [...day.reasons];
+  const pid = profile.id;
+  const pick = (ids, phase, used) => {
+    const out = [];
+    for (const id of ids) {
+      const r = resolve(id, profile, { ...ctx, maxIntensity: phase === 'main' ? ctx.maxIntensity : 3 });
+      if (!r || used.has(r.ex.id) || !r.ex.phases.includes(phase)) continue;
+      used.add(r.ex.id); out.push(makeItem(r.ex, profile, phase, day.factor, r.from));
+      if (r.from) reasons.push(`${r.from.name} yerine ${r.ex.name}: ${check(r.from, profile, ctx).why[0] || 'uygun değil'}.`);
+    }
+    return out;
+  };
+  if (day.mode === 'rest') {
+    const used = new Set();
+    const items = fillPhase(pick(['breathing', 'child-pose'], 'cooldown', used), Math.min(total, 300), 'cooldown').items;
+    return finish({ ...base, mode: 'rest', items, reasons });
+  }
+  const b = phaseBudget(total);
+  const used = new Set();
+  const warm = fillPhase(pick(WARMUP[pid], 'warmup', used), b.warm, 'warmup');
+  const cool = fillPhase(pick(COOLDOWN[pid], 'cooldown', used), b.cool, 'cooldown');
+  const mainBudget = total - warm.used - cool.used;
+
+  // Kas grubu dengesi: son 7 günde en az çalışılan gruplar öne; eşitlikte güne göre döngüsel sıra.
+  const load = recentFocusLoad(profile, date);
+  let groups = [...GROUPS[pid]];
+  if (day.mode === 'course') groups = ['core', 'mobility', 'legs'];
+  const rot = dayNum(date) % groups.length;
+  const order = groups.map((g, i) => ({ g, l: load[g] || 0, r: (i - rot + groups.length) % groups.length }))
+    .sort((a, b2) => a.l - b2.l || a.r - b2.r).map((x) => x.g);
+  if (pid === 'YC' && day.mode !== 'course') { order.splice(order.indexOf('boxing'), 1); order.unshift('boxing'); }
+  const prio = PRIORITY[pid];
+  const boxingIds = () => {
+    const bx = profile.boxing || {};
+    let ids = [...prio.boxing];
+    if (bx.consolidate) ids.sort((a, c) => (FUNDAMENTALS.includes(EXERCISE_BY_ID[c]?.tech) ? 1 : 0) - (FUNDAMENTALS.includes(EXERCISE_BY_ID[a]?.tech) ? 1 : 0));
+    return ids;
+  };
+  const mainCands = [];
+  for (const g of order) {
+    const ids = g === 'boxing' ? boxingIds() : prio[g] || [];
+    const n = g === 'boxing' ? (mainBudget > 900 ? 3 : 2) : 1;
+    let got = 0;
+    for (const id of ids) {
+      if (got >= n) break;
+      const before = mainCands.length;
+      mainCands.push(...pick([id], 'main', used));
+      if (mainCands.length > before) got++;
+    }
+  }
+  let main = fillPhase(mainCands, mainBudget, 'main');
+  // Süre artıyorsa: aynı kurallara uyan ek hareketlerle doldur (deterministik sıra: grup sırası, sonra öncelik listesi)
+  if (main.used < mainBudget * 0.9) {
+    const extra = [];
+    for (const g of order) extra.push(...pick(g === 'boxing' ? boxingIds() : prio[g] || [], 'main', used));
+    if (extra.length) main = fillPhase([...main.items.map((i) => ({ ...i, target: i.sets })), ...extra], mainBudget, 'main');
+  }
+  if (main.items.length) {
+    const gs = [...new Set(main.items.map((i) => EXERCISE_BY_ID[i.exId].focus))].map((g) => GROUP_NAMES[g] || g);
+    reasons.push('Ana bölüm: ' + gs.join(', ') + (Object.keys(load).length ? ' — son 7 günde daha az çalışılan gruplar öne alındı.' : '.'));
+  }
+  if (pid === 'YC' && profile.boxing?.consolidate) reasons.push('Pekiştirme modu: önceki derslerin temel teknikleri öncelikli.');
+  if (main.items.length < mainCands.length) reasons.push('Süreye sığmayan hareketler bugün eklenmedi; atlanan bir hareket sonraki güne yüklenmez.');
+  const plan = finish({ ...base, mode: day.mode, items: [...warm.items, ...main.items, ...cool.items], reasons });
+  if (plan.totalSec < total * 0.85) reasons.push(`${day.mode === 'course' ? 'Kurs gününde ev yükü bilerek sınırlı tutuldu' : 'Bugünkü koşullara uygun hareket sayısı sınırlı'}: plan ${Math.round(plan.totalSec / 60)} dk. Kalan süreyi dinlenmeye ayır.`);
+  return plan;
+}
+
+export function finish(plan) {
+  plan.items.forEach((it) => { it.estSec = itemSeconds(it); delete it.target; });
+  plan.totalSec = plan.items.reduce((s, it) => s + it.estSec, 0);
+  plan.updatedAt = new Date().toISOString();
+  return plan;
+}
+
+// ---- Manuel düzenleme (planı kopyalayarak) ----
+export function alternativesFor(item, profile, ctx = {}) {
+  const ex = EXERCISE_BY_ID[item.exId];
+  const ids = new Set([...(ex.easier || []), ...(ex.harder || []), ...(ex.alt || [])]);
+  for (const e of Object.values(EXERCISE_BY_ID)) if (e.focus === ex.focus && e.phases.includes(item.phase)) ids.add(e.id);
+  ids.delete(ex.id);
+  return [...ids].map((id) => EXERCISE_BY_ID[id]).filter((e) => e && check(e, profile, ctx).ok);
+}
+export function replaceItem(plan, itemUid, exId, profile) {
+  const p = structuredClone(plan), i = p.items.findIndex((x) => x.uid === itemUid);
+  if (i < 0) return plan;
+  const old = p.items[i], ex = EXERCISE_BY_ID[exId];
+  const it = makeItem(ex, profile, old.phase, 1);
+  it.sets = Math.min(old.sets, ex.limits.sets?.[1] || old.sets); it.uid = old.uid;
+  p.items[i] = it; p.edited = true; return finish(p);
+}
+export function removeItem(plan, itemUid) { const p = structuredClone(plan); p.items = p.items.filter((x) => x.uid !== itemUid); p.edited = true; return finish(p); }
+export function moveItem(plan, itemUid, delta) {
+  const p = structuredClone(plan), i = p.items.findIndex((x) => x.uid === itemUid), j = i + delta;
+  if (i < 0 || j < 0 || j >= p.items.length) return plan;
+  [p.items[i], p.items[j]] = [p.items[j], p.items[i]]; p.edited = true; return finish(p);
+}
+export function setItemSets(plan, itemUid, sets) {
+  const p = structuredClone(plan), it = p.items.find((x) => x.uid === itemUid); if (!it) return plan;
+  const ex = EXERCISE_BY_ID[it.exId]; it.sets = Math.max(1, Math.min(sets, ex.limits.sets?.[1] || 6)); p.edited = true; return finish(p);
+}
+
+// Haftalık plan önizlemesi: uygun günler + kurs günleri (YC). Kaçırılan gün sonraki güne yük eklemez.
+export function weekOutline(profile, startDate) {
+  const out = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(startDate, i), wd = weekday(d);
+    const course = profile.id === 'YC' && (profile.info.courseDays || []).includes(wd);
+    const train = (profile.info.days || []).includes(wd);
+    out.push({ date: d, course, train, rest: !train && !course });
+  }
+  return out;
+}
+
+// ---- Birlikte spor: ortak süre, senkron aralıklar, kişiye özel hareketler ----
+export function planTogether(profiles, { date, minutes, checkins = {}, work = 40, rest = 20 }) {
+  const plans = {}, reasons = [];
+  for (const p of profiles) plans[p.id] = planDay(p, { date, minutes, checkin: checkins[p.id] || null });
+  for (const p of profiles) if (plans[p.id].mode === 'stop' || plans[p.id].mode === 'rest') reasons.push(`${p.name}: ${plans[p.id].reasons[0]}`);
+  const total = Math.round(minutes * 60), b = phaseBudget(total);
+  const slotLen = work + rest;
+  const counts = { warmup: Math.max(1, Math.round(b.warm / slotLen)), cooldown: Math.max(1, Math.round(b.cool / slotLen)) };
+  counts.main = Math.max(0, Math.floor(total / slotLen) - counts.warmup - counts.cooldown);
+  const seq = (pid, phase) => {
+    const pl = plans[pid]; const its = pl.items.filter((i) => i.phase === phase);
+    const flat = []; for (const it of its) for (let s = 0; s < (phase === 'main' ? it.sets : 1); s++) flat.push(it);
+    return flat;
+  };
+  const target = (it) => {
+    if (!it) return { exId: 'breathing', text: 'Dinlen / nefes' };
+    const ex = EXERCISE_BY_ID[it.exId];
+    const text = ex.mode === 'reps' ? `${it.reps} tekrar${ex.perSide ? ' (her taraf)' : ''}, kontrollü` : `${Math.min(it.dur, work)} sn${ex.perSide ? ' (yarı süre her taraf)' : ''}`;
+    return { exId: it.exId, text, reps: it.reps, dur: it.dur, weight: it.weight };
+  };
+  const slots = [];
+  for (const phase of ['warmup', 'main', 'cooldown']) {
+    const lists = Object.fromEntries(profiles.map((p) => [p.id, seq(p.id, phase)]));
+    for (let k = 0; k < counts[phase]; k++) {
+      const slot = { phase, work, rest: phase === 'cooldown' && k === counts[phase] - 1 ? 0 : rest };
+      for (const p of profiles) { const L = lists[p.id]; slot[p.id] = target(L.length ? L[k % L.length] : null); }
+      slots.push(slot);
+    }
+  }
+  const totalSec = slots.reduce((s, x) => s + x.work + x.rest, 0);
+  reasons.push(`Ortak zamanlayıcı: ${work} sn çalışma / ${rest} sn dinlenme. Herkes kendi hareketini ve zorluğunu yapar; kayıtlar ayrı tutulur.`);
+  return { id: uid('tg'), date, minutes, slots, totalSec, reasons, plans };
+}
+
+// ---- YHC Mobilite & Pilates rutinleri (5–30 dk, düşük yoğunluk, ağrı geçmişine göre filtre) ----
+export const ROUTINE_FOCUS = {
+  boyun: { label: 'Boyun ve omuz', ids: ['neck-tilt', 'chin-tuck', 'band-row', 'cat-cow', 'lateral-raise'] },
+  sirt: { label: 'Sırt ve duruş', ids: ['cat-cow', 'chin-tuck', 'band-row', 'bird-dog', 'child-pose'] },
+  core: { label: 'Pilates ve core', ids: ['dead-bug', 'bird-dog', 'glute-bridge', 'pilates-ball-squeeze', 'plank'] },
+  denge: { label: 'Denge ve bacak', ids: ['single-leg', 'half-squat', 'glute-bridge', 'marching'] },
+  tum: { label: 'Tüm vücut (hafif)', ids: ['cat-cow', 'band-row', 'wall-pushup', 'glute-bridge', 'dead-bug', 'single-leg', 'chin-tuck'] },
+};
+export function planRoutine(profile, { date, minutes, focus = 'tum', checkin = null }) {
+  const day = assessDay(profile, date, checkin);
+  const base = { id: uid('pl'), date, profileId: profile.id, minutes, kind: 'routine', focus, createdAt: new Date().toISOString(), edited: false };
+  if (day.mode === 'stop') return { ...base, mode: 'stop', items: [], totalSec: 0, reasons: day.reasons };
+  // ağrı geçmişi: son 14 günde ağrı artışı bildirilen bölgeleri yükleyen hareketler de çıkarılır
+  const pain = { ...(day.pain || {}) };
+  for (const s of profile.sessions || []) if (s.date && diffDays(s.date, date) <= 14) for (const e of Object.values(s.entries || {})) if (e.painChange === 'artti') for (const r of Object.keys(EXERCISE_BY_ID[e.exId]?.loads || {})) pain[r] = Math.max(pain[r] || 0, 10);
+  const ctx = { pain, maxIntensity: 1 }, used = new Set(), total = Math.round(minutes * 60), reasons = [...day.reasons, `Odak: ${ROUTINE_FOCUS[focus].label}. Tüm hareketler düşük yoğunlukta; ağrı artıran hareketler çıkarıldı.`];
+  const pick = (ids, phase) => ids.map((id) => resolve(id, profile, ctx)).filter((r) => r && !used.has(r.ex.id) && r.ex.phases.includes(phase) && used.add(r.ex.id)).map((r) => makeItem(r.ex, profile, phase, day.factor, r.from));
+  const warmB = Math.max(40, Math.round(total * 0.15)), coolB = Math.max(40, Math.round(total * 0.15));
+  const warm = fillPhase(pick(['breathing', 'neck-tilt', 'marching'], 'warmup'), warmB, 'warmup');
+  const cool = fillPhase(pick(['child-pose', 'breathing'], 'cooldown'), coolB, 'cooldown');
+  const main = fillPhase(pick(ROUTINE_FOCUS[focus].ids, 'main'), total - warm.used - cool.used, 'main');
+  return finish({ ...base, mode: day.mode === 'normal' || day.mode === 'course' ? 'normal' : day.mode, items: [...warm.items, ...main.items, ...cool.items], reasons });
+}

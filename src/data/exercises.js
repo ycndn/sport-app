@@ -1,0 +1,272 @@
+// Egzersiz kütüphanesi — yalnızca veri. UI ve motorlar bu tanımları okur.
+// anim: AnimationEngine verisi (src/engine/skeleton.js). verified:true olan animasyonlar tests/anim.test.js ile
+// biyomekanik kısıtlara (kemik boyu, IK erişimi, zemin teması) karşı doğrulanır ve görsel olarak kontrol edilmiştir.
+// anim:null olan hareketler motorla doğru temsil edilemediği için yalnızca yazılı anlatımla sunulur.
+
+const F = 224; // zemin
+// ---- Ortak pozlar ----
+const STAND = { root: [150, 136], trunk: 0, neck: 0, armN: [182, 178, 180], armF: [178, 182, 180], legN: { ik: [150, 220], bend: 1, end: 100 }, legF: { ik: [146, 220], bend: 1, end: 100 } };
+const FRONT = { root: [150, 136], trunk: 0, pelvis: 0, neck: 0, armN: [188, 180, 180], armF: [172, 180, 180], legN: { ik: [140, 220], bend: -1, end: 255 }, legF: { ik: [160, 220], bend: 1, end: 105 } };
+const QUAD = { root: [110, 175], trunk: 78.9, neck: 95, spine: 0, armN: [180, 180, 90], armF: [180, 180, 90], legN: [180, -90, -95], legF: [180, -90, -95] };
+const SUPINE = { root: [0, 0], anchor: { joint: 'neck', at: [70, 212] }, trunk: -90, neck: -90, armN: [90, 90, 90], armF: [90, 90, 90] };
+const HOOK_LEGS = { legN: { ik: [165, 218], bend: 1, end: 100 }, legF: { ik: [161, 218], bend: 1, end: 100 } };
+const GUARD = { root: [146, 144], trunk: 8, neck: 12, pitch: 8, legN: { ik: [176, 220], bend: 1, end: 95 }, legF: { ik: [114, 220], bend: 1, end: 110 }, armN: { ik: [176, 80], bend: -1, end: 60 }, armF: { ik: [167, 84], bend: -1, end: 40 } };
+const FGUARD = { root: [150, 142], trunk: 0, pelvis: 0, neck: 0, legN: { ik: [124, 220], bend: -1, end: 255 }, legF: { ik: [176, 220], bend: 1, end: 105 }, armN: { ik: [143, 76], bend: -1, end: 20 }, armF: { ik: [157, 76], bend: 1, end: -20 } };
+const ik = (x, y, bend = -1, end) => ({ ik: [x, y], bend, end });
+// guard pozunu (eller dahil) dx,dy kadar kaydırır — ayak hareketi için
+const gs = (dx, dy) => ({ ...GUARD, root: [146 + dx, 144 + dy], armN: ik(176 + dx, 80 + dy, -1, 60), armF: ik(167 + dx, 84 + dy, -1, 40) });
+const toes = [{ joint: 'toN', y: F, tol: 1.6 }];
+
+const jab = (t, x = 206, y = 82) => ({ ...GUARD, t, trunk: 11, armN: ik(x, y, -1, 85) });
+const cross = (t) => ({ ...GUARD, t, root: [152, 144], trunk: 16, neck: 16, armF: ik(214, 82, -1, 88), legF: { ik: [117, 212], bend: 1, end: 145 } });
+
+const squatAnim = (bottom) => ({
+  view: 'side', dur: 3.4, verified: true,
+  kf: [
+    { ...STAND, t: 0, root: [148, 137], trunk: 4, neck: 4, armN: [175, 178, 178], armF: [172, 176, 176] },
+    { ...STAND, t: 0.42, ...bottom, ease: 'linear' },
+    { ...STAND, t: 0.55, ...bottom },
+  ],
+  highlight: ['thighN', 'thighF', 'hip'], trace: ['hip'], angles: ['knN'], contacts: [{ joint: 'anN', y: 220 }, { joint: 'anF', y: 220 }],
+});
+const pushAnim = { view: 'side', dur: 3, verified: true,
+  kf: [
+    { t: 0, root: [0, 0], anchor: { joint: 'anN', at: [60, 210] }, trunk: 71.3, neck: 74, legN: [-108.7, -108.7, 160], legF: [-108.7, -108.7, 160], armN: ik(190, 221, -1, 90), armF: ik(186, 221, -1, 90) },
+    { t: 0.45, root: [0, 0], anchor: { joint: 'anN', at: [60, 210] }, trunk: 81.6, neck: 84, legN: [-98.4, -98.4, 160], legF: [-98.4, -98.4, 160], armN: ik(190, 221, -1, 90), armF: ik(186, 221, -1, 90) },
+    { t: 0.55, root: [0, 0], anchor: { joint: 'anN', at: [60, 210] }, trunk: 81.6, neck: 84, legN: [-98.4, -98.4, 160], legF: [-98.4, -98.4, 160], armN: ik(190, 221, -1, 90), armF: ik(186, 221, -1, 90) },
+  ],
+  highlight: ['upperArmN', 'foreArmN', 'trunk'], angles: ['elN'], trace: ['neck'], contacts: [{ joint: 'wrN', y: 221 }, { joint: 'anN', y: 210, x: 60 }, ...toes] };
+const pullKf = (t, top) => top
+  ? { t, root: [145, 95], trunk: -10, neck: 4, armN: ik(152, 32, -1, 0), armF: ik(150, 32, -1, 0), legN: [176, 186, 150], legF: [172, 190, 150] }
+  : { t, root: [155, 138], trunk: -8, neck: -2, armN: ik(152, 32, -1, 0), armF: ik(150, 32, -1, 0), legN: [178, 186, 150], legF: [174, 190, 150] };
+
+export const EXERCISES = [
+  // ================= Ortak ısınma / soğuma =================
+  { id: 'marching', name: 'Yerinde marş', cat: 'warmup', audience: ['YC', 'YHC'], focus: 'warmup', muscles: ['tum', 'kalca', 'core'], loads: { diz: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['warmup'],
+    mode: 'time', dose: { sets: 1, dur: 60, rest: 0 }, limits: { dur: [30, 180], sets: [1, 2] },
+    setup: 'Dik dur, ayaklar kalça genişliğinde, omuzlar gevşek.', steps: ['Dizini kalça hizasına doğru rahatça kaldır.', 'Karşı kolu doğal şekilde öne salla.', 'Ritmi sabit tut, iki taraf sırayla.'], breath: 'Doğal ve ritmik nefes al.', mistakes: ['Gövdeyi geriye yaslamak', 'Ayağı sertçe yere vurmak'], safety: ['Diz ağrısı varsa dizi daha az kaldır.'], easier: [], harder: [], notFor: ['Akut diz veya kalça ağrısı'],
+    anim: { view: 'side', dur: 1.6, verified: true, kf: [
+      { ...STAND, t: 0, armN: [175, 170, 170], armF: [185, 190, 190] },
+      { ...STAND, t: 0.25, legN: { ik: [178, 194], bend: 1, end: 120 }, armN: [205, 200, 200], armF: [150, 120, 120] },
+      { ...STAND, t: 0.5, armN: [180, 178, 178], armF: [180, 182, 182] },
+      { ...STAND, t: 0.75, legF: { ik: [174, 194], bend: 1, end: 120 }, armN: [150, 120, 120], armF: [205, 200, 200] },
+    ], highlight: ['thighN', 'thighF'], trace: ['knN'] } },
+  { id: 'cat-cow', name: 'Kedi-inek', cat: 'mobility', audience: ['YC', 'YHC'], focus: 'mobility', muscles: ['bel', 'core', 'sirt'], loads: { bilek: 1, diz: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['warmup', 'cooldown', 'main'],
+    mode: 'reps', dose: { sets: 1, reps: 8, rest: 20, spr: 5 }, limits: { reps: [5, 12], sets: [1, 2] },
+    setup: 'Eller omuz altında, dizler kalça altında, sırt düz (dört ayak pozisyonu).', steps: ['Nefes verirken sırtını yuvarlayarak yukarı doğru kambur yap, çeneyi göğse yaklaştır (kedi).', 'Nefes alırken göğsü öne aç, beli hafifçe çukurlaştır, bakışı ileri al (inek).', 'Hareketi ağrısız aralıkta, yavaşça tekrarla.'], breath: 'Kedi: nefes ver. İnek: nefes al.', mistakes: ['Hareketi boyundan zorlamak', 'Dirsekleri kilitlemek', 'Hızlı yapmak'], safety: ['Boynu aşırı geriye bükme.', 'Bel ağrısı artarsa aralığı küçült.'], easier: [], harder: [], notFor: ['Akut bel fıtığı ataklarında doktor onayı olmadan'],
+    anim: { view: 'side', dur: 7, verified: true, kf: [
+      { ...QUAD, t: 0 }, { ...QUAD, t: 0.22, spine: 9, neck: 150 }, { ...QUAD, t: 0.4, spine: 9, neck: 150 },
+      { ...QUAD, t: 0.62, spine: -6, neck: 62 }, { ...QUAD, t: 0.8, spine: -6, neck: 62 },
+    ], highlight: ['trunk'], contacts: [{ joint: 'wrN', y: 220 }, { joint: 'knN', y: 218 }] } },
+  { id: 'child-pose', name: 'Çocuk pozu', cat: 'stretch', audience: ['YC', 'YHC'], focus: 'cooldown', muscles: ['bel', 'sirt', 'kalca'], loads: { diz: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['cooldown'],
+    mode: 'time', dose: { sets: 1, dur: 45, rest: 0 }, limits: { dur: [30, 120], sets: [1, 1] },
+    setup: 'Dizlerin üzerine çök, ayak üstleri yerde.', steps: ['Kalçanı topuklarına doğru götür.', 'Kollarını öne uzat, alnını yere ya da bir yastığa bırak.', 'Sırtın ve omuzların gevşesin, bekle.'], breath: 'Burundan yavaş al, sırtının genişlediğini hisset; uzun ver.', mistakes: ['Omuzları kulaklara yaklaştırmak', 'Kalçayı zorla topuğa bastırmak'], safety: ['Diz rahatsızsa dizlerin arkasına katlanmış havlu koy.'], easier: [], harder: [], notFor: ['Diz ameliyatı sonrası erken dönem'],
+    anim: { view: 'side', dur: 8, verified: true, kf: [
+      { t: 0, root: [92, 198], trunk: 98.9, neck: 105, spine: 0, legN: [117.7, -90, -95], legF: [117.7, -90, -95], armN: [95, 95, 95], armF: [95, 95, 95] },
+      { t: 0.5, root: [92, 198], trunk: 97.6, neck: 104, spine: 2.5, legN: [117.7, -90, -95], legF: [117.7, -90, -95], armN: [95, 95, 95], armF: [95, 95, 95] },
+    ], highlight: ['trunk'], contacts: [{ joint: 'knN', y: 218 }, { joint: 'anN', y: 218 }] } },
+  { id: 'breathing', name: 'Diyafram nefesi', cat: 'breath', audience: ['YC', 'YHC'], focus: 'cooldown', muscles: ['core'], loads: {}, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['cooldown', 'warmup'],
+    mode: 'time', dose: { sets: 1, dur: 60, rest: 0 }, limits: { dur: [30, 180], sets: [1, 1] },
+    setup: 'Sırt üstü uzan, dizler bükülü, ayaklar yerde. Bir el göğüste, bir el karında.', steps: ['Burundan 4 saniye nefes al; karın eli yükselsin, göğüs eli sabit kalsın.', 'Ağızdan 6 saniye yavaşça ver.', 'Omuz ve boyun gevşek kalsın.'], breath: '4 sn al – 6 sn ver.', mistakes: ['Göğüsten ve omuzlarla nefes almak', 'Nefesi zorlamak'], safety: ['Baş dönmesi olursa normal nefese dön.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'side', dur: 10, verified: true, kf: [
+      { ...SUPINE, ...HOOK_LEGS, t: 0, spine: 0 }, { ...SUPINE, ...HOOK_LEGS, t: 0.4, spine: -3 }, { ...SUPINE, ...HOOK_LEGS, t: 0.5, spine: -3 },
+    ], highlight: ['trunk'], contacts: [{ joint: 'anN', y: 218 }] } },
+
+  // ================= YHC: mobilite, duruş, pilates, denge, hafif kuvvet =================
+  { id: 'neck-tilt', name: 'Boyun yana esneme', cat: 'mobility', audience: ['YHC', 'YC'], focus: 'mobility', muscles: ['boyun', 'trapez'], loads: { boyun: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['warmup', 'cooldown', 'main'],
+    mode: 'reps', dose: { sets: 1, reps: 4, rest: 15, spr: 10 }, limits: { reps: [3, 6], sets: [1, 2] }, perSide: false,
+    setup: 'Dik otur ya da ayakta dur, omuzlar aşağıda ve gevşek.', steps: ['Başını yavaşça sağ omzuna doğru eğ; omzunu kaldırma.', 'Hafif gerilme hissettiğin noktada 3–5 sn bekle.', 'Ortaya dön, diğer tarafa tekrarla.'], breath: 'Eğilirken nefes ver, beklerken sakin nefes al.', mistakes: ['Omzu kulağa kaldırmak', 'Başı elle çekmek', 'Ağrı noktasına kadar zorlamak'], safety: ['Yalnızca hafif gerilme; ağrı, uyuşma veya baş dönmesinde dur.', 'Kola yayılan ağrı olursa hareketi bırak ve doktora danış.'], easier: [], harder: [], notFor: ['Kola yayılan boyun ağrısı', 'Yakın zamanda boyun travması'],
+    anim: { view: 'front', dur: 9, verified: true, kf: [
+      { ...FRONT, t: 0 }, { ...FRONT, t: 0.18, neck: -30 }, { ...FRONT, t: 0.38, neck: -30 }, { ...FRONT, t: 0.5 },
+      { ...FRONT, t: 0.68, neck: 30 }, { ...FRONT, t: 0.88, neck: 30 },
+    ], highlight: ['neckSeg'], contacts: [{ joint: 'anN', y: 220 }] } },
+  { id: 'chin-tuck', name: 'Çene geri çekme', cat: 'posture', audience: ['YHC', 'YC'], focus: 'posture', muscles: ['boyun'], loads: { boyun: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['warmup', 'main'],
+    mode: 'reps', dose: { sets: 2, reps: 8, rest: 20, spr: 5 }, limits: { reps: [5, 12], sets: [1, 3] },
+    setup: 'Dik dur veya otur; bakış karşıya, omuzlar gevşek.', steps: ['Başını yatay olarak geriye kaydır, sanki çift çene yapıyormuşsun gibi.', 'Başı aşağı eğme ya da yukarı kaldırma; düz geriye.', '2–3 sn tut, yavaşça bırak.'], breath: 'Geri çekerken nefes ver.', mistakes: ['Başı öne eğmek', 'Omuzları kaldırmak', 'Hareketi zorlamak'], safety: ['Ağrı artarsa aralığı küçült; uyuşma olursa dur.'], easier: [], harder: [], notFor: ['Kola yayılan boyun ağrısı'],
+    anim: { view: 'side', dur: 5, verified: true, kf: [
+      { ...STAND, t: 0, neck: 18, pitch: 0 }, { ...STAND, t: 0.3, neck: -4, pitch: 8 }, { ...STAND, t: 0.6, neck: -4, pitch: 8 },
+    ], highlight: ['neckSeg'], trace: ['head'], contacts: [{ joint: 'anN', y: 220 }] } },
+  { id: 'band-row', name: 'Direnç bandı ile kürek çekiş', cat: 'posture', audience: ['YHC', 'YC'], focus: 'pull', muscles: ['romboid', 'sirt', 'biceps'], loads: { omuz: 1, ust_sirt: 1 }, equipment: ['band'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 2, reps: 10, rest: 45, spr: 3.5 }, limits: { reps: [8, 15], sets: [1, 3] }, alt: ['db-row'],
+    setup: 'Bandı göğüs hizasında sabit bir noktaya (kapı ankrajı) bağla, uzatılmış kollarla tut, dizler hafif bükük.', steps: ['Kürek kemiklerini hafifçe geri ve aşağı topla.', 'Dirsekleri gövdeye yakın tutarak geriye çek.', 'Kontrollü şekilde kolları öne uzat.'], breath: 'Çekerken nefes ver, bırakırken al.', mistakes: ['Omuzları kulağa kaldırmak', 'Gövdeyle geriye yaslanmak', 'Bandı hızla bırakmak'], safety: ['Bandın sağlam bağlandığını kontrol et.', 'Boyun/omuz ağrısı artarsa bandı hafiflet.'], easier: [], harder: ['db-row'], notFor: ['Akut omuz yaralanması'],
+    anim: { view: 'side', dur: 3, verified: true, kf: [
+      { ...STAND, t: 0, root: [150, 138], armN: ik(192, 112, -1, 90), armF: ik(190, 112, -1, 90) },
+      { ...STAND, t: 0.4, root: [150, 138], armN: ik(158, 120, -1, 90), armF: ik(156, 120, -1, 90) },
+      { ...STAND, t: 0.55, root: [150, 138], armN: ik(158, 120, -1, 90), armF: ik(156, 120, -1, 90) },
+    ], equip: [{ type: 'band', from: [314, 112], to: 'haN' }, { type: 'anchor', at: [314, 112] }], highlight: ['upperArmN', 'trunk'], angles: ['elN'], trace: ['elN'], contacts: [{ joint: 'anN', y: 220 }] } },
+  { id: 'wall-pushup', name: 'Duvar şınavı', cat: 'strength', audience: ['YHC', 'YC'], focus: 'push', muscles: ['gogus', 'triceps', 'omuz'], loads: { omuz: 1, bilek: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 2, reps: 8, rest: 45, spr: 3.5 }, limits: { reps: [6, 15], sets: [1, 3] },
+    setup: 'Duvara bir kol boyu uzaklıkta dur, elleri omuz hizasında duvara koy.', steps: ['Vücudu baştan topuğa düz tut.', 'Dirsekleri yaklaşık 45° açıyla bükerek göğsü duvara yaklaştır.', 'Elleri iterek başlangıca dön.'], breath: 'İnerken al, iterken ver.', mistakes: ['Kalçayı geride bırakmak', 'Başı öne uzatmak', 'Dirsekleri tamamen yana açmak'], safety: ['Kaymayan zemin kullan.', 'Omuz ya da bilekte ağrı artarsa hareket aralığını küçült.'], easier: [], harder: ['knee-pushup'], notFor: [],
+    anim: { view: 'side', dur: 3, verified: true, kf: [
+      { t: 0, root: [0, 0], anchor: { joint: 'anN', at: [110, 220] }, trunk: 24, neck: 26, legN: [204, 204, 95], legF: [204, 204, 95], armN: ik(219, 98, -1, 0), armF: ik(219, 102, -1, 0) },
+      { t: 0.45, root: [0, 0], anchor: { joint: 'anN', at: [110, 220] }, trunk: 33, neck: 35, legN: [213, 213, 95], legF: [213, 213, 95], armN: ik(219, 98, -1, 0), armF: ik(219, 102, -1, 0) },
+      { t: 0.55, root: [0, 0], anchor: { joint: 'anN', at: [110, 220] }, trunk: 33, neck: 35, legN: [213, 213, 95], legF: [213, 213, 95], armN: ik(219, 98, -1, 0), armF: ik(219, 102, -1, 0) },
+    ], equip: [{ type: 'wall', x: 222 }], highlight: ['upperArmN', 'foreArmN'], angles: ['elN'], contacts: [{ joint: 'wrN', x: 219 }, { joint: 'anN', y: 220, x: 110 }] } },
+  { id: 'half-squat', name: 'Yarım squat (sandalye destekli)', cat: 'strength', audience: ['YHC'], focus: 'legs', muscles: ['on_bacak', 'kalca'], loads: { diz: 1, kalca: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 2, reps: 8, rest: 45, spr: 4 }, limits: { reps: [6, 15], sets: [1, 3] },
+    setup: 'Arkanda bir sandalye olsun; ayaklar kalça genişliğinde.', steps: ['Kalçayı geriye iterek sandalyeye oturur gibi in.', 'Sandalyeye hafifçe değ ya da yarı yolda dur.', 'Topuklardan iterek kalk.'], breath: 'İnerken al, kalkarken ver.', mistakes: ['Dizlerin içe kapanması', 'Topukların kalkması', 'Hızla düşerek oturmak'], safety: ['Diz ağrısı artarsa derinliği azalt.'], easier: [], harder: ['squat'], notFor: ['Akut diz ağrısı'],
+    anim: squatAnim({ root: [126, 160], trunk: 30, neck: 25, armN: [110, 108, 108], armF: [108, 106, 106] }) },
+  { id: 'lateral-raise', name: 'Hafif yana açış', cat: 'strength', audience: ['YHC', 'YC'], focus: 'push', muscles: ['omuz', 'trapez'], loads: { omuz: 1, boyun: 1 }, equipment: ['dumbbell'], level: 1, intensity: 1, phases: ['main'], weighted: true,
+    mode: 'reps', dose: { sets: 2, reps: 10, rest: 45, spr: 3 }, limits: { reps: [8, 15], sets: [1, 3] }, alt: ['band-row'],
+    setup: 'Ayakta dur, her elde hafif bir dumbbell, kollar yanlarda, dirsekler hafif bükük.', steps: ['Kolları yanlara omuz hizasına kadar kaldır.', 'Omuzları kulağa kaldırma.', 'Yavaşça indir.'], breath: 'Kaldırırken ver, indirirken al.', mistakes: ['Omuz silkmek', 'Gövdeyle sallanmak', 'Omuz hizasının üstüne çıkmak'], safety: ['Çok hafif ağırlıkla başla (1–2 kg).', 'Boyun/omuz ağrısı artarsa bırak.'], easier: [], harder: [], notFor: ['Omuz sıkışma ağrısı'],
+    anim: { view: 'front', dur: 3, verified: true, kf: [
+      { ...FRONT, t: 0, armN: [192, 186, 186], armF: [168, 174, 174] }, { ...FRONT, t: 0.42, armN: [266, 262, 262], armF: [94, 98, 98] }, { ...FRONT, t: 0.55, armN: [266, 262, 262], armF: [94, 98, 98] },
+    ], equip: [{ type: 'dumbbell', at: 'haN' }, { type: 'dumbbell', at: 'haF' }], highlight: ['upperArmN', 'upperArmF'], angles: ['shN'], contacts: [{ joint: 'anN', y: 220 }] } },
+  { id: 'glute-bridge', name: 'Köprü (glute bridge)', cat: 'pilates', audience: ['YHC', 'YC'], focus: 'legs', muscles: ['kalca', 'arka_bacak', 'core'], loads: { bel: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 2, reps: 10, rest: 45, spr: 4 }, limits: { reps: [8, 15], sets: [1, 3] },
+    setup: 'Sırt üstü uzan, dizler bükülü, ayaklar kalça genişliğinde yerde, kollar yanlarda.', steps: ['Karnı hafifçe sıkılaştır.', 'Topuklardan iterek kalçayı omuz-diz çizgisine kadar kaldır.', '1–2 sn tut, omurgayı yavaşça yere bırak.'], breath: 'Kaldırırken ver, inerken al.', mistakes: ['Beli aşırı çukurlaştırmak', 'Boyna yük vermek', 'Dizleri dışa açmak'], safety: ['Boynu çevirme; başı nötr tut.', 'Bel ağrısı artarsa yüksekliği azalt.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'side', dur: 3.6, verified: true, kf: [
+      { ...SUPINE, ...HOOK_LEGS, t: 0 }, { ...SUPINE, ...HOOK_LEGS, t: 0.38, trunk: -118 }, { ...SUPINE, ...HOOK_LEGS, t: 0.6, trunk: -118 },
+    ], highlight: ['hip', 'thighN'], trace: ['hip'], angles: ['hip'], contacts: [{ joint: 'neck', y: 212 }, { joint: 'anN', y: 218 }] } },
+  { id: 'dead-bug', name: 'Dead bug', cat: 'pilates', audience: ['YHC', 'YC'], focus: 'core', muscles: ['core'], loads: { bel: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 2, reps: 6, rest: 40, spr: 5 }, limits: { reps: [4, 12], sets: [1, 3] }, perSide: true,
+    setup: 'Sırt üstü; kollar tavana, dizler kalça üstünde 90° (masa pozisyonu).', steps: ['Belini yere yakın tut, karnı hafif sık.', 'Bir kolu başın üstüne, karşı bacağı öne doğru yavaşça uzat.', 'Başlangıca dön, diğer taraf.'], breath: 'Uzatırken ver, dönerken al.', mistakes: ['Belin yerden kalkması', 'Hızlı yapmak', 'Nefesi tutmak'], safety: ['Bel kalkıyorsa bacağı daha az uzat.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'side', dur: 4.4, verified: true, kf: [
+      { ...SUPINE, t: 0, armN: [0, 0, 0], armF: [0, 0, 0], legN: [0, 90, 0], legF: [0, 90, 0] },
+      { ...SUPINE, t: 0.4, armN: [0, 0, 0], armF: [-82, -82, -82], legN: [80, 80, 60], legF: [0, 90, 0] },
+      { ...SUPINE, t: 0.55, armN: [0, 0, 0], armF: [-82, -82, -82], legN: [80, 80, 60], legF: [0, 90, 0] },
+    ], highlight: ['trunk'], contacts: [{ joint: 'neck', y: 212 }] } },
+  { id: 'bird-dog', name: 'Kuş-köpek (bird dog)', cat: 'pilates', audience: ['YHC', 'YC'], focus: 'core', muscles: ['core', 'bel', 'kalca'], loads: { bilek: 1, diz: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 2, reps: 6, rest: 40, spr: 6 }, limits: { reps: [4, 10], sets: [1, 3] }, perSide: true,
+    setup: 'Dört ayak pozisyonu: eller omuz, dizler kalça altında, sırt düz.', steps: ['Bir kolu öne, karşı bacağı geriye yere paralel uzat.', 'Kalçayı yana döndürme, gövde sabit.', '2 sn tut, yavaşça dön; taraf değiştir.'], breath: 'Uzatırken ver.', mistakes: ['Beli çukurlaştırmak', 'Bacağı kalça hizasının üstüne kaldırmak', 'Başı kaldırmak'], safety: ['Önce yalnızca bacak ya da yalnızca kol ile başlayabilirsin.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'side', dur: 5, verified: true, kf: [
+      { ...QUAD, t: 0 }, { ...QUAD, t: 0.3, armN: [82, 82, 82], legF: [-90, -90, 180] }, { ...QUAD, t: 0.62, armN: [82, 82, 82], legF: [-90, -90, 180] }, { ...QUAD, t: 0.85 },
+    ], highlight: ['upperArmN', 'thighF', 'trunk'], contacts: [{ joint: 'knN', y: 218 }, { joint: 'wrF', y: 220 }] } },
+  { id: 'single-leg', name: 'Tek ayak denge', cat: 'balance', audience: ['YHC', 'YC'], focus: 'balance', muscles: ['kalca', 'baldir', 'core'], loads: { ayak_bilegi: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main', 'warmup'],
+    mode: 'time', dose: { sets: 2, dur: 20, rest: 20 }, limits: { dur: [10, 45], sets: [1, 3] }, perSide: true,
+    setup: 'Bir duvarın ya da sandalyenin yanında dur; eller belde.', steps: ['Ağırlığı bir ayağa ver, diğer dizini kalça hizasına doğru kaldır.', 'Gövdeyi dik tut, bakış sabit bir noktada.', 'Süre bitince indir, taraf değiştir.'], breath: 'Sakin ve düzenli.', mistakes: ['Kalçayı yana kaçırmak', 'Destek bacağının dizini kilitlemek'], safety: ['Baş dönmesi varsa yapma; düşme riskine karşı destek yakında olsun.'], easier: [], harder: [], notFor: ['Baş dönmesi', 'Denge bozukluğu (destek olmadan)'],
+    anim: { view: 'side', dur: 5, verified: true, kf: [
+      { ...STAND, t: 0, armN: ik(156, 130, -1, 150), armF: ik(154, 130, -1, 150) },
+      { ...STAND, t: 0.2, armN: ik(156, 130, -1, 150), armF: ik(154, 130, -1, 150), legN: { ik: [180, 186], bend: 1, end: 125 } },
+      { ...STAND, t: 0.8, armN: ik(156, 130, -1, 150), armF: ik(154, 130, -1, 150), legN: { ik: [180, 186], bend: 1, end: 125 } },
+    ], highlight: ['thighF', 'hip'], contacts: [{ joint: 'anF', y: 220 }] } },
+  { id: 'pilates-ball-squeeze', name: 'Pilates topu ile iç bacak sıkıştırma', cat: 'pilates', audience: ['YHC'], focus: 'core', muscles: ['kalca', 'core'], loads: {}, equipment: ['pilatesBall'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 2, reps: 10, rest: 30, spr: 4 }, limits: { reps: [8, 15], sets: [1, 3] }, alt: ['glute-bridge'],
+    setup: 'Sırt üstü, dizler bükülü; topu dizlerin arasına yerleştir.', steps: ['Topu dizlerle hafifçe sık, 3 sn tut.', 'Yavaşça gevşet.'], breath: 'Sıkarken ver.', mistakes: ['Beli kaldırmak', 'Nefesi tutmak'], safety: ['Kasık ağrısında bırak.'], easier: [], harder: [], notFor: [],
+    anim: null, animNote: 'Bu hareket yan görünümde dizler arasında top olarak doğru gösterilemediği için yazılı anlatımla sunulur.' },
+
+  // ================= YC: kuvvet ve core =================
+  { id: 'squat', name: 'Squat (vücut ağırlığı)', cat: 'strength', audience: ['YC'], focus: 'legs', muscles: ['on_bacak', 'kalca', 'arka_bacak'], loads: { diz: 2, kalca: 1 }, equipment: ['bodyweight'], level: 1, intensity: 2, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 12, rest: 60, spr: 3.4 }, limits: { reps: [8, 20], sets: [2, 4] },
+    setup: 'Ayaklar omuz genişliğinde, ayak uçları hafif dışa.', steps: ['Kalçayı geri iterek otur; dizler ayak uçları yönünde.', 'Uyluk yere paralel olana kadar in, gövde dik ve nötr.', 'Topuklardan iterek kalk.'], breath: 'İnerken al, kalkarken ver.', mistakes: ['Topukları kaldırmak', 'Dizlerin içe çökmesi', 'Belin yuvarlanması'], safety: ['Diz ağrısında derinliği azalt.'], easier: ['half-squat'], harder: [], notFor: ['Akut diz yaralanması'],
+    anim: squatAnim({ root: [110, 176], trunk: 45, neck: 35, armN: [95, 95, 95], armF: [93, 93, 93] }) },
+  { id: 'pushup', name: 'Şınav', cat: 'strength', audience: ['YC'], focus: 'push', muscles: ['gogus', 'triceps', 'omuz', 'core'], loads: { omuz: 2, bilek: 2, dirsek: 1 }, equipment: ['bodyweight'], level: 2, intensity: 2, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 8, rest: 75, spr: 3 }, limits: { reps: [5, 25], sets: [2, 5] },
+    setup: 'Eller omuz genişliğinden biraz geniş, vücut baştan topuğa düz çizgi.', steps: ['Karnı ve kalçayı sık.', 'Dirsekler gövdeye ~45° açıyla bükülerek göğsü yere yaklaştır.', 'Gövde düz kalarak it ve kollar düzleşsin.'], breath: 'İnerken al, iterken ver.', mistakes: ['Kalçanın düşmesi veya kalkması', 'Dirsekleri 90° yana açmak', 'Başı öne düşürmek'], safety: ['Bilek ağrısında yumruk üstünde ya da şınav tutacağıyla yap.'], easier: ['knee-pushup'], harder: [], notFor: ['Akut omuz veya bilek yaralanması'],
+    anim: pushAnim },
+  { id: 'knee-pushup', name: 'Diz üstü şınav', cat: 'strength', audience: ['YC', 'YHC'], focus: 'push', muscles: ['gogus', 'triceps', 'omuz'], loads: { omuz: 1, bilek: 2 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 8, rest: 60, spr: 3 }, limits: { reps: [5, 20], sets: [2, 4] },
+    setup: 'Dizler yerde, eller omuz altında; diz-kalça-omuz düz çizgi.', steps: ['Gövde düz, göğsü yere yaklaştır.', 'İterek kalk.'], breath: 'İnerken al, iterken ver.', mistakes: ['Kalçayı kırmak', 'Başı düşürmek'], safety: ['Dizin altına minder koy.'], easier: ['wall-pushup'], harder: ['pushup'], notFor: [],
+    anim: { view: 'side', dur: 3, verified: true, kf: [
+      { t: 0, root: [0, 0], anchor: { joint: 'knN', at: [95, 218] }, trunk: 56.8, neck: 60, legN: [236.8, -80, -150], legF: [236.8, -80, -150], armN: ik(175, 220, -1, 90), armF: ik(171, 220, -1, 90) },
+      { t: 0.45, root: [0, 0], anchor: { joint: 'knN', at: [95, 218] }, trunk: 74.1, neck: 77, legN: [254.1, -80, -150], legF: [254.1, -80, -150], armN: ik(175, 220, -1, 90), armF: ik(171, 220, -1, 90) },
+      { t: 0.55, root: [0, 0], anchor: { joint: 'knN', at: [95, 218] }, trunk: 74.1, neck: 77, legN: [254.1, -80, -150], legF: [254.1, -80, -150], armN: ik(175, 220, -1, 90), armF: ik(171, 220, -1, 90) },
+    ], highlight: ['upperArmN', 'foreArmN', 'trunk'], angles: ['elN'], contacts: [{ joint: 'wrN', y: 220 }, { joint: 'knN', y: 218, x: 95 }] } },
+  { id: 'plank', name: 'Plank (ön kol)', cat: 'core', audience: ['YC', 'YHC'], focus: 'core', muscles: ['core', 'omuz', 'kalca'], loads: { omuz: 1, bel: 1 }, equipment: ['bodyweight'], level: 1, intensity: 2, phases: ['main'],
+    mode: 'time', dose: { sets: 3, dur: 30, rest: 45 }, limits: { dur: [15, 120], sets: [2, 4] },
+    setup: 'Dirsekler omuz altında, ön kollar yerde, ayak parmakları üzerinde.', steps: ['Vücudu baştan topuğa düz tut.', 'Karnı, kalçayı ve bacakları sık.', 'Süre boyunca bu çizgiyi koru.'], breath: 'Nefesi tutma; kısa ve düzenli nefes al.', mistakes: ['Kalçanın düşmesi', 'Kalçayı çok kaldırmak', 'Boynu yukarı bükmek'], safety: ['Bel ağrısı olursa dizler yerde yap.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'side', dur: 4, verified: true, kf: [
+      { t: 0, root: [0, 0], anchor: { joint: 'anN', at: [60, 210] }, trunk: 82, neck: 84, legN: [-98, -98, 160], legF: [-98, -98, 160], armN: [180, 90, 90], armF: [180, 90, 90] },
+      { t: 0.5, root: [0, 0], anchor: { joint: 'anN', at: [60, 210] }, trunk: 81.7, neck: 83.5, legN: [-98.3, -98.3, 160], legF: [-98.3, -98.3, 160], armN: [180, 90, 90], armF: [180, 90, 90] },
+    ], highlight: ['trunk'], contacts: [{ joint: 'elN', y: 220, tol: 1.2 }, ...toes] } },
+  { id: 'pullup', name: 'Barfiks', cat: 'strength', audience: ['YC'], focus: 'pull', muscles: ['sirt', 'biceps', 'onkol'], loads: { omuz: 2, dirsek: 1 }, equipment: ['bar'], level: 3, intensity: 3, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 3, rest: 90, spr: 4 }, limits: { reps: [1, 15], sets: [2, 5] }, alt: ['db-row', 'band-row'],
+    setup: 'Barı omuz genişliğinden biraz geniş, avuçlar öne bakacak şekilde kavra; kollar düz asıl.', steps: ['Kürek kemiklerini aşağı çek.', 'Dirsekleri aşağı-yana sürerek çeneni barın üstüne getir.', 'Kontrollü olarak tam asılı pozisyona in.'], breath: 'Çekerken ver, inerken al.', mistakes: ['Bacaklarla sallanmak (kipping)', 'Yarım tekrar', 'Düşer gibi inmek'], safety: ['Barın sağlam takıldığını her seferinde kontrol et.', 'Dirsek/omuz ağrısında bırak.'], easier: ['negative-pullup'], harder: [], notFor: ['Omuz çıkığı öyküsü'],
+    anim: { view: 'side', dur: 3.6, verified: true, noFloor: true, kf: [pullKf(0, false), pullKf(0.4, true), pullKf(0.52, true)], equip: [{ type: 'bar', at: [152, 32] }], highlight: ['upperArmN', 'trunk'], angles: ['elN'], trace: ['head'], contacts: [{ joint: 'wrN', x: 152, y: 32, tol: 1 }] } },
+  { id: 'negative-pullup', name: 'Negatif barfiks', cat: 'strength', audience: ['YC'], focus: 'pull', muscles: ['sirt', 'biceps', 'onkol'], loads: { omuz: 2, dirsek: 1 }, equipment: ['bar'], level: 2, intensity: 2, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 4, rest: 90, spr: 7 }, limits: { reps: [2, 8], sets: [2, 4] }, alt: ['db-row', 'band-row'],
+    setup: 'Bir sandalye yardımıyla ya da sıçrayarak çene barın üstündeyken başla.', steps: ['Üst pozisyonda kısa tut.', '3–5 saniyede kontrollü olarak in.', 'Tam asılı pozisyonda bırak, tekrar yukarı çık.'], breath: 'İnerken yavaş ver.', mistakes: ['Hızla düşmek', 'Omuzları gevşek bırakmak'], safety: ['Sandalyenin devrilmeyeceğinden emin ol.'], easier: [], harder: ['pullup'], notFor: ['Omuz çıkığı öyküsü'],
+    anim: { view: 'side', dur: 6, verified: true, noFloor: true, kf: [{ ...pullKf(0, true), ease: 'linear' }, { ...pullKf(0.12, true), ease: 'linear' }, pullKf(0.78, false), pullKf(0.86, false)], equip: [{ type: 'bar', at: [152, 32] }], highlight: ['upperArmN', 'trunk'], angles: ['elN'], contacts: [{ joint: 'wrN', x: 152, y: 32, tol: 1 }] } },
+  { id: 'db-row', name: 'Dumbbell eğilerek row', cat: 'strength', audience: ['YC', 'YHC'], focus: 'pull', muscles: ['sirt', 'romboid', 'biceps'], loads: { bel: 1, omuz: 1 }, equipment: ['dumbbell'], level: 2, intensity: 2, phases: ['main'], weighted: true,
+    mode: 'reps', dose: { sets: 3, reps: 10, rest: 60, spr: 3 }, limits: { reps: [8, 15], sets: [2, 4] }, alt: ['band-row'],
+    setup: 'Dizler hafif bükülü, kalçadan öne eğil (gövde ~30° yerden yukarı), sırt düz; dumbbell\'lar sarkık.', steps: ['Kürek kemiklerini topla.', 'Dirsekleri geriye-yukarı çekerek dumbbell\'ları kalçaya doğru getir.', 'Kontrollü indir.'], breath: 'Çekerken ver, indirirken al.', mistakes: ['Sırtı yuvarlamak', 'Gövdeyi kaldırarak çekmek', 'Boynu yukarı bükmek'], safety: ['Bel ağrısında tek kolla, diğer elle sandalyeden destek alarak yap.'], easier: ['band-row'], harder: [], notFor: ['Akut bel ağrısı'],
+    anim: { view: 'side', dur: 3, verified: true, kf: [
+      { ...STAND, t: 0, root: [126, 142], trunk: 62, neck: 72, armN: ik(171, 170, -1, 180), armF: ik(169, 170, -1, 180) },
+      { ...STAND, t: 0.4, root: [126, 142], trunk: 62, neck: 72, armN: ik(150, 142, -1, 180), armF: ik(148, 142, -1, 180) },
+      { ...STAND, t: 0.55, root: [126, 142], trunk: 62, neck: 72, armN: ik(150, 142, -1, 180), armF: ik(148, 142, -1, 180) },
+    ], equip: [{ type: 'dumbbell', at: 'wrN' }, { type: 'dumbbell', at: 'wrF' }], highlight: ['upperArmN', 'trunk'], angles: ['elN'], trace: ['elN'], contacts: [{ joint: 'anN', y: 220 }] } },
+  { id: 'grip', name: 'El bileği / kavrama sıkma', cat: 'strength', audience: ['YC', 'YHC'], focus: 'grip', muscles: ['onkol'], loads: { bilek: 1, dirsek: 1 }, equipment: ['gripper'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 2, reps: 12, rest: 30, spr: 2 }, limits: { reps: [8, 25], sets: [1, 3] }, perSide: true,
+    setup: 'Aleti avucuna yerleştir, kol rahat ve dirsek hafif bükük.', steps: ['Aleti tamamen kapanana kadar sık.', '1 sn tut.', 'Yavaşça aç.'], breath: 'Sıkarken ver.', mistakes: ['Bileği bükmek', 'Hızlı ve kontrolsüz açmak'], safety: ['Dirsek iç/dış kısmında ağrı (epikondilit) olursa bırak.'], easier: [], harder: [], notFor: ['Tenisçi / golfçü dirseği atağı'],
+    anim: null, animNote: 'Parmak hareketi iskelet ölçeğinde doğru gösterilemediği için yazılı anlatım kullanılır.' },
+
+  // ================= YC: Boks =================
+  { id: 'guard', name: 'Duruş ve guard', cat: 'boxing', audience: ['YC'], focus: 'boxing', tech: 'guard', muscles: ['omuz', 'core', 'baldir'], loads: {}, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['warmup', 'main'],
+    mode: 'time', dose: { sets: 1, dur: 60, rest: 20 }, limits: { dur: [30, 120], sets: [1, 2] },
+    setup: 'Ortodoks: sol ayak önde, ayaklar omuz genişliğinde ve çapraz; sağ topuk hafif kalkık.', steps: ['Dizler hafif bükülü, ağırlık iki ayak arasında.', 'Sağ eldiven çenede, sol el yüz hizasında biraz önde.', 'Dirsekler kaburgaları korur, çene içeri, bakış rakipte.', 'Küçük ritim adımlarıyla dengede kal.'], breath: 'Burundan, rahat.', mistakes: ['Çeneyi kaldırmak', 'Dirsekleri açmak', 'Ayakları aynı çizgiye koymak'], safety: ['Teknik detayları boks hocanın tarifine göre düzelt.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'side', dur: 2, verified: true, kf: [{ ...GUARD, t: 0 }, { ...GUARD, t: 0.5, root: [146, 146] }], highlight: ['upperArmN', 'upperArmF'], contacts: [{ joint: 'anN', y: 220 }, { joint: 'anF', y: 220 }] } },
+  { id: 'footwork', name: 'Ayak hareketi: ileri-geri adım', cat: 'boxing', audience: ['YC'], focus: 'boxing', tech: 'footwork', muscles: ['baldir', 'on_bacak', 'kalca'], loads: { ayak_bilegi: 1, diz: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['warmup', 'main'],
+    mode: 'time', dose: { sets: 3, dur: 45, rest: 30 }, limits: { dur: [30, 120], sets: [2, 4] },
+    setup: 'Guard pozisyonu, ağırlık ayak tabanlarının ön kısmında.', steps: ['İleri: önce ön ayak küçük bir adım atar, arka ayak aynı mesafede takip eder.', 'Geri: önce arka ayak geri gider, ön ayak takip eder.', 'Ayaklar asla çaprazlanmaz ve birbirine yaklaşmaz; stance genişliği korunur.', 'Eller guard\'da, baş sabit yükseklikte.'], breath: 'Doğal, ritmik.', mistakes: ['Ayakları birleştirmek', 'Zıplayarak yükselip alçalmak', 'Adımda guard\'ı düşürmek'], safety: ['Kaymayan zemin kullan.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'side', dur: 3.2, verified: true, kf: [
+      { ...GUARD, t: 0 },
+      { ...gs(4, 1), t: 0.15, legN: { ik: [186, 214], bend: 1, end: 95 } },
+      { ...gs(7, 2), t: 0.3, legN: { ik: [190, 220], bend: 1, end: 95 } },
+      { ...gs(14, 0), t: 0.45, legN: { ik: [190, 220], bend: 1, end: 95 }, legF: { ik: [128, 220], bend: 1, end: 110 } },
+      { ...gs(10, 1), t: 0.6, legN: { ik: [190, 220], bend: 1, end: 95 }, legF: { ik: [118, 214], bend: 1, end: 110 } },
+      { ...gs(7, 2), t: 0.7, legN: { ik: [190, 220], bend: 1, end: 95 } },
+    ], highlight: ['shinN', 'shinF'], trace: ['anN', 'anF'] } },
+  { id: 'jab', name: 'Jab', cat: 'boxing', audience: ['YC'], focus: 'boxing', tech: 'jab', muscles: ['omuz', 'triceps', 'core'], loads: { omuz: 1, dirsek: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 15, rest: 40, spr: 1.5 }, limits: { reps: [10, 30], sets: [2, 4] },
+    setup: 'Guard pozisyonu.', steps: ['Ön eli düz bir çizgide hedefe gönder, yumruk sonunda avuç aşağı döner.', 'Ön omuz çeneyi korur, arka el çenede kalır.', 'Aynı çizgiden hızla guard\'a geri çek.'], breath: 'Her yumrukta kısa "tıss" nefes ver.', mistakes: ['Dirseği yana açmak (kanat)', 'Geri çekerken eli düşürmek', 'Dirseği kilitleyecek kadar sert uzatmak'], safety: ['Gölge boksunda dirseği tam kilitleme.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'side', dur: 1.6, verified: true, kf: [{ ...GUARD, t: 0, ease: 'out' }, { ...jab(0.16), ease: 'inOut' }, { ...GUARD, t: 0.38 }], highlight: ['upperArmN', 'foreArmN'], angles: ['elN'], trace: ['wrN'], contacts: [{ joint: 'anN', y: 220 }, { joint: 'anF', y: 220 }] } },
+  { id: 'cross', name: 'Cross (düz arka el)', cat: 'boxing', audience: ['YC'], focus: 'boxing', tech: 'cross', muscles: ['omuz', 'triceps', 'core', 'kalca'], loads: { omuz: 1, dirsek: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 12, rest: 40, spr: 1.8 }, limits: { reps: [8, 25], sets: [2, 4] },
+    setup: 'Guard pozisyonu.', steps: ['Arka ayak topuğunu döndürerek kalçayı ve gövdeyi çevir.', 'Arka eli çeneden düz çizgide hedefe gönder.', 'Ön el yüzü korur; hızla guard\'a dön.'], breath: 'Yumrukla birlikte kısa nefes ver.', mistakes: ['Yalnızca kolla vurmak', 'Ön eli düşürmek', 'Öne fazla eğilmek'], safety: ['Diz dönüşü ayakla birlikte olmalı; dizi tek başına çevirme.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'side', dur: 1.8, verified: true, kf: [{ ...GUARD, t: 0, ease: 'out' }, cross(0.18), { ...GUARD, t: 0.42 }], highlight: ['upperArmF', 'foreArmF', 'hip'], trace: ['wrF'], contacts: [{ joint: 'anN', y: 220 }, ...[{ joint: 'toF', y: F, tol: 1.6 }]] } },
+  { id: 'one-two', name: '1-2 kombinasyonu', cat: 'boxing', audience: ['YC'], focus: 'boxing', tech: 'combo', muscles: ['omuz', 'triceps', 'core'], loads: { omuz: 1, dirsek: 1 }, equipment: ['bodyweight'], level: 1, intensity: 2, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 10, rest: 45, spr: 2.6 }, limits: { reps: [8, 25], sets: [2, 4] },
+    setup: 'Guard pozisyonu.', steps: ['Jab at, guard\'a dönerken arka eli hazırla.', 'Arka ayak dönüşüyle cross at.', 'İki el de guard\'a döner, ayaklar dengede.'], breath: 'Her yumrukta kısa nefes ver.', mistakes: ['Jab dönmeden cross atmak', 'Kombinasyon sonunda çeneyi açık bırakmak'], safety: [], easier: ['jab'], harder: [], notFor: [],
+    anim: { view: 'side', dur: 2.6, verified: true, kf: [{ ...GUARD, t: 0, ease: 'out' }, jab(0.1), { ...GUARD, t: 0.22, ease: 'out' }, cross(0.34), { ...GUARD, t: 0.52 }], highlight: ['upperArmN', 'upperArmF'], trace: ['wrN', 'wrF'], contacts: [{ joint: 'anN', y: 220 }] } },
+  { id: 'uppercut', name: 'Arka el uppercut (aperkat)', cat: 'boxing', audience: ['YC'], focus: 'boxing', tech: 'uppercut', muscles: ['omuz', 'biceps', 'core', 'on_bacak'], loads: { omuz: 1, bel: 1 }, equipment: ['bodyweight'], level: 2, intensity: 2, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 10, rest: 40, spr: 2 }, limits: { reps: [8, 20], sets: [2, 4] },
+    setup: 'Guard pozisyonu.', steps: ['Dizleri hafifçe bükerek ağırlığı arka bacağa al, arka el göğüs hizasına iner.', 'Bacak ve kalçadan güç alarak yumruğu aşağıdan yukarı çıkar; avuç içi sana bakar, dirsek ~90°.', 'Yumruk çene hizasında biter, hızla guard\'a dön.'], breath: 'Yukarı çıkarken nefes ver.', mistakes: ['Eli fazla aşağı indirip niyet belli etmek', 'Kolu açarak geniş vurmak', 'Ön eli düşürmek'], safety: ['Bel ağrısında hareketi küçük tut.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'side', dur: 2, verified: true, kf: [
+      { ...GUARD, t: 0 }, { ...GUARD, t: 0.22, root: [148, 150], trunk: 12, armF: ik(172, 108, -1, 70) },
+      { ...GUARD, t: 0.38, root: [150, 142], trunk: 6, armF: ik(184, 76, -1, 10), legF: { ik: [116, 213], bend: 1, end: 140 } }, { ...GUARD, t: 0.6 },
+    ], highlight: ['upperArmF', 'foreArmF', 'thighN'], trace: ['wrF'], angles: ['elF'], contacts: [{ joint: 'anN', y: 220 }] } },
+  { id: 'slip', name: 'Slip (kafa kaçırma)', cat: 'boxing', audience: ['YC'], focus: 'boxing', tech: 'slip', muscles: ['core', 'on_bacak'], loads: { bel: 1, diz: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 10, rest: 40, spr: 2.2 }, limits: { reps: [8, 20], sets: [2, 4] },
+    setup: 'Guard pozisyonu (ön görünüm).', steps: ['Dizleri hafif bükerek gövdeyi kalçadan küçük bir açıyla yana kaydır.', 'Baş merkez çizgisinin dışına çıkar; eller guard\'da kalır.', 'Merkeze dön, diğer tarafa tekrarla.'], breath: 'Kaçarken kısa nefes ver.', mistakes: ['Sadece boyundan eğilmek', 'Gözü rakipten ayırmak', 'Çok geniş açılmak'], safety: ['Boyun ağrısında hareketi bacak ve kalçadan yap.'], easier: [], harder: [], notFor: [],
+    anim: { view: 'front', dur: 2.4, verified: true, kf: [
+      { ...FGUARD, t: 0 },
+      { ...FGUARD, t: 0.18, root: [144, 148], trunk: -14, pelvis: -4, neck: -16, armN: ik(120, 84, -1, 20), armF: ik(135, 82, 1, -20) },
+      { ...FGUARD, t: 0.4 },
+      { ...FGUARD, t: 0.58, root: [156, 148], trunk: 14, pelvis: 4, neck: 16, armN: ik(165, 82, -1, 20), armF: ik(180, 84, 1, -20) },
+      { ...FGUARD, t: 0.8 },
+    ], trace: ['head'], contacts: [{ joint: 'anN', y: 220 }, { joint: 'anF', y: 220 }] } },
+  { id: 'roll', name: 'Roll (U çizerek eğilme)', cat: 'boxing', audience: ['YC'], focus: 'boxing', tech: 'roll', muscles: ['on_bacak', 'kalca', 'core'], loads: { diz: 1, bel: 1 }, equipment: ['bodyweight'], level: 2, intensity: 2, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 8, rest: 45, spr: 2.8 }, limits: { reps: [6, 16], sets: [2, 4] },
+    setup: 'Guard pozisyonu (ön görünüm).', steps: ['Dizleri bükerek başı bir taraftan aşağı indir.', 'Baş "U" çizerek alttan diğer tarafa geçer.', 'Diğer tarafta yükselerek guard\'a dön; bel yerine dizlerden eğil.'], breath: 'Aşağı inerken nefes ver.', mistakes: ['Belden öne eğilip rakibe bakmamak', 'Elleri indirmek'], safety: ['Diz ağrısında derinliği azalt.'], easier: ['slip'], harder: [], notFor: [],
+    anim: { view: 'front', dur: 2.6, verified: true, kf: [
+      { ...FGUARD, t: 0 },
+      { ...FGUARD, t: 0.2, root: [144, 150], trunk: -12, neck: -10, armN: ik(124, 86, -1, 20), armF: ik(138, 84, 1, -20) },
+      { ...FGUARD, t: 0.45, root: [150, 164], trunk: 0, armN: ik(143, 98, -1, 20), armF: ik(157, 98, 1, -20) },
+      { ...FGUARD, t: 0.7, root: [156, 150], trunk: 12, neck: 10, armN: ik(162, 84, -1, 20), armF: ik(176, 86, 1, -20) },
+      { ...FGUARD, t: 0.88 },
+    ], trace: ['head'], contacts: [{ joint: 'anN', y: 220 }, { joint: 'anF', y: 220 }] } },
+  { id: 'hook', name: 'Ön el hook', cat: 'boxing', audience: ['YC'], focus: 'boxing', tech: 'hook', muscles: ['omuz', 'core', 'kalca'], loads: { omuz: 1, dirsek: 1 }, equipment: ['bodyweight'], level: 2, intensity: 2, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 10, rest: 40, spr: 2 }, limits: { reps: [8, 20], sets: [2, 4] },
+    setup: 'Guard pozisyonu.', steps: ['Ön ayak ucunda dönerek kalçayı ve gövdeyi çevir.', 'Ön kol dirsek ~90° bükülü, omuz hizasında yatay bir yayla gelir.', 'Yumruk hedefte, arka el çenede; aynı yoldan guard\'a dön.'], breath: 'Dönüşle birlikte nefes ver.', mistakes: ['Kolu geriye çekip niyet belli etmek', 'Dirseği düşürmek', 'Ayağı döndürmemek'], safety: ['Dönüşü dizden değil ayak ve kalçadan yap.'], easier: [], harder: [], notFor: [],
+    anim: null, animNote: 'Hook yatay düzlemde dönen bir hareket; yan/ön görünümlü iskelette doğru gösterilemediği için şimdilik yazılı anlatımla sunulur. Tekniği hocanla kontrol et.' },
+  { id: 'pivot', name: 'Pivot (ön ayak üzerinde dönüş)', cat: 'boxing', audience: ['YC'], focus: 'boxing', tech: 'pivot', muscles: ['baldir', 'kalca'], loads: { diz: 1, ayak_bilegi: 1 }, equipment: ['bodyweight'], level: 2, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 2, reps: 10, rest: 30, spr: 2 }, limits: { reps: [6, 20], sets: [1, 3] },
+    setup: 'Guard pozisyonu.', steps: ['Ağırlığı ön ayağın ucuna ver.', 'Arka ayağı yay çizerek ~45–90° çevir; gövde birlikte döner.', 'Guard\'ı bozmadan yeni açıda dur.'], breath: 'Doğal.', mistakes: ['Topuk üzerinde dönmek', 'Dizi bükerek zorlamak'], safety: ['Kaygan zemin kullanma.'], easier: [], harder: [], notFor: [],
+    anim: null, animNote: 'Pivot üstten görünümle anlaşılır; bu motor yan/ön görünüm çizdiği için yazılı anlatım kullanılır.' },
+  { id: 'headball', name: 'Kafa topu jab ritmi', cat: 'coordination', audience: ['YC'], focus: 'boxing', tech: 'jab', muscles: ['omuz', 'core'], loads: { boyun: 1 }, equipment: ['headball'], level: 1, intensity: 2, phases: ['main'],
+    mode: 'time', dose: { sets: 3, dur: 45, rest: 30 }, limits: { dur: [30, 120], sets: [2, 5] },
+    setup: 'Kafa bandını alnına tak, topun lastiği gergin değil; guard pozisyonu.', steps: ['Topa hafif jab at.', 'Geri gelen topu gözünle takip et, ritmi yakalayınca yeniden vur.', 'Ritmi oturtunca jab-jab veya 1-2 dene.'], breath: 'Her vuruşta kısa nefes ver.', mistakes: ['Çok sert vurmak', 'Gözü kapatmak / başı geri atmak'], safety: ['Boyun ağrısında bırak; top yüze çarpabilir, hafif başla.'], easier: [], harder: [], notFor: ['Boyun ağrısı'],
+    anim: { view: 'side', dur: 1.4, verified: true, kf: [
+      { ...GUARD, t: 0, props: { ball: [204, 70] }, ease: 'out' },
+      { ...jab(0.14, 199, 76), props: { ball: [212, 72] } },
+      { ...GUARD, t: 0.4, props: { ball: [240, 56] } },
+      { ...GUARD, t: 0.75, props: { ball: [214, 66] } },
+    ], equip: [{ type: 'headball', prop: 'ball' }], trace: ['wrN'], contacts: [{ joint: 'anN', y: 220 }] } },
+  { id: 'shadow', name: 'Shadow boxing roundu', cat: 'conditioning', audience: ['YC'], focus: 'conditioning', tech: 'shadow', muscles: ['tum', 'omuz', 'core'], loads: { omuz: 1 }, equipment: ['bodyweight'], level: 1, intensity: 3, phases: ['main'],
+    mode: 'time', dose: { sets: 3, dur: 120, rest: 60 }, limits: { dur: [60, 180], sets: [2, 6] },
+    setup: 'Guard pozisyonu, önünde boş bir alan.', steps: ['Ayak hareketleriyle (ileri, geri, yan) sürekli hareket et.', 'Bildiğin kombinasyonları rahat bir tempoda at.', 'Her kombinasyondan sonra guard\'a ve dengeye dön.'], breath: 'Her yumrukta kısa nefes; aralarda düzenli nefes.', mistakes: ['Ayakları sabitlemek', 'Ellerin düşmesi', 'Tempoyu ilk dakikada tüketmek'], safety: ['Kurs günlerinde düşük tempoda tut.'], easier: ['one-two'], harder: [], notFor: [],
+    anim: null, animRef: 'one-two' },
+];
+
+export const EXERCISE_BY_ID = Object.fromEntries(EXERCISES.map((e) => [e.id, e]));
+export function animOf(ex) { return ex.anim || (ex.animRef ? EXERCISE_BY_ID[ex.animRef]?.anim : null) || null; }

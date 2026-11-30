@@ -1,5 +1,7 @@
 # YC & YHC Spor
 
+**▶ Uygulamayı aç: https://ycndn.github.io/sport-app/**
+
 YC ve YHC için kişisel antrenman uygulaması: günlük plan, animasyonlu hareket kütüphanesi, aktif antrenman modu, YC Boks Akademisi, YHC Mobilite & Pilates, gelişim/kilo takibi ve birlikte spor. Bu uygulama bir PWA'dır; harici servis kullanmaz. Veriler yalnızca telefonda saklanır.
 
 - **Açmak:** `https://ycndn.github.io/sport-app/` → tarayıcı menüsü → *Ana ekrana ekle*.

@@ -1,6 +1,7 @@
 // Uygulama kabuğu: durum, yönlendirme, profil seçimi/kilit, ortak eylemler (plan, check-in).
 import { createStore } from './engine/store.js';
-import { planDay, PLAN_V } from './engine/planner.js';
+import { planDay, PLAN_V, partKey } from './engine/planner.js';
+import * as Program from './ui/views/program.js';
 import { dayKey, weekday } from './engine/dates.js';
 import { esc, modal, toast, icon, $ } from './ui/dom.js';
 import { REGIONS, RED_FLAGS, DURATIONS } from './data/constants.js';
@@ -28,20 +29,23 @@ export const app = {
   go(h) { if (location.hash === h) render(); else location.hash = h; },
   render: () => render(),
   toast,
-  plan(date = app.today()) {
-    const pl = app.p.plans[date] || null;
-    if (pl && pl.v !== PLAN_V && !pl.edited && !pl.status && date >= app.today() && !app.p.active) return app.ensurePlan(date, { minutes: pl.minutes, force: true });
+  get parts() { return Math.min(3, Math.max(1, app.p.info.sessionsPerDay || 1)); },
+  plan(date = app.today(), part = 1) {
+    const pl = app.p.plans[partKey(date, part)] || null;
+    if (pl && (pl.v !== PLAN_V || (pl.parts || 1) !== app.parts) && !pl.edited && !pl.status && date >= app.today() && !app.p.active) return app.ensurePlan(date, { part, force: true });
     return pl;
   },
-  savePlan(plan) { app.update((p) => { plan.updatedAt = new Date().toISOString(); p.plans[plan.date] = plan; }); return plan; },
+  savePlan(plan) { app.update((p) => { plan.updatedAt = new Date().toISOString(); p.plans[partKey(plan.date, plan.part || 1)] = plan; }); return plan; },
   // Plan yoksa (veya check-in sonrası düzenlenmemişse) varsayılan süreyle üretir
-  ensurePlan(date = app.today(), { minutes, force = false } = {}) {
-    const cur = app.p.plans[date] || null;
-    if (cur && !force && (cur.v === PLAN_V || cur.edited || cur.status)) return cur;
+  ensurePlan(date = app.today(), { minutes, force = false, part = 1 } = {}) {
+    const cur = app.p.plans[partKey(date, part)] || null, parts = app.parts;
+    if (cur && !force && ((cur.v === PLAN_V && (cur.parts || 1) === parts) || cur.edited || cur.status)) return cur;
     const p = app.p;
-    const m = minutes || cur?.minutes || p.info.dailyMinutes || 20;
-    return app.savePlan(planDay(p, { date, minutes: m, checkin: p.checkins[date] || null }));
+    const m = minutes || (cur && (cur.parts || 1) === parts ? cur.minutes : null) || Math.max(5, Math.round((p.checkins[date]?.minutes || p.info.dailyMinutes || 20) / parts));
+    return app.savePlan(planDay(p, { date, minutes: m, checkin: p.checkins[date] || null, part, parts }));
   },
+  // Günün tüm seansları (parçaları)
+  dayPlans(date = app.today()) { return Array.from({ length: app.parts }, (_, i) => app.plan(date, i + 1) || (date >= app.today() ? app.ensurePlan(date, { part: i + 1 }) : null)).filter(Boolean); },
   isTrainingDay(date = app.today()) { const p = app.p; return (p.info.days || []).includes(weekday(date)); },
   isCourseDay(date = app.today()) { const p = app.p; return p.id === 'YC' && (p.info.courseDays || []).includes(weekday(date)); },
   checkin: openCheckin,
@@ -51,11 +55,11 @@ export const app = {
 function openCheckin({ then } = {}) {
   const p = app.p, d = app.today(), c = p.checkins[d] || {};
   const regions = [...new Set([...(p.info.limitations || []), ...Object.keys(c.pain || {}), 'boyun', 'omuz', 'bel', 'diz'])];
-  const minutes = app.plan(d)?.minutes || p.info.dailyMinutes || 20;
+  const minutes = c.minutes || p.info.dailyMinutes || 20;
   const scale = (name, val, lo, hi, labels) => `<div class="chips" data-scale="${name}">${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).map((v) => `<button type="button" class="chip ${v === val ? 'on' : ''}" data-act="sc" data-name="${name}" data-v="${v}">${labels ? labels[v - lo] : v}</button>`).join('')}</div>`;
   const st = { energy: c.energy ?? 3, fatigue: c.fatigue ?? 2, soreness: c.soreness ?? 0, minutes };
   const m = modal(`<h2>Bugün nasılsın?</h2><p class="muted small">Plan bu yanıtlara göre ayarlanır. Teşhis değildir.</p>
-    <label class="f">Bugün ayırabileceğin süre (dk)</label>${scaleMinutes(minutes)}
+    <label class="f">Bugün ayırabileceğin toplam süre (dk)${app.parts > 1 ? ` — ${app.parts} seansa bölünür` : ''}</label>${scaleMinutes(minutes)}
     <label class="f">Enerji</label>${scale('energy', st.energy, 1, 5, ['Çok düşük', 'Düşük', 'Normal', 'İyi', 'Çok iyi'])}
     <label class="f">Yorgunluk</label>${scale('fatigue', st.fatigue, 1, 5, ['Yok', 'Az', 'Orta', 'Yüksek', 'Çok yüksek'])}
     <label class="f">Kas hassasiyeti</label>${scale('soreness', st.soreness, 0, 3, ['Yok', 'Hafif', 'Orta', 'Belirgin'])}
@@ -72,7 +76,8 @@ function openCheckin({ then } = {}) {
       const pain = {}; sheet.querySelectorAll('[data-pain]').forEach((i) => { if (+i.value > 0) pain[i.dataset.pain] = +i.value; });
       const redFlags = [...sheet.querySelectorAll('[data-flag]:checked')].map((i) => i.dataset.flag);
       app.update((pp) => { pp.checkins[d] = { energy: st.energy, fatigue: st.fatigue, soreness: st.soreness, pain, redFlags, minutes: st.minutes, updatedAt: new Date().toISOString() }; });
-      const plan = app.ensurePlan(d, { minutes: st.minutes, force: !app.plan(d)?.edited || app.plan(d)?.minutes !== st.minutes });
+      app.update((pp) => { pp.checkins[d].minutes = st.minutes; });
+      let plan; for (let k = 1; k <= app.parts; k++) { const cur = app.p.plans[partKey(d, k)]; const pl = app.ensurePlan(d, { part: k, minutes: Math.max(5, Math.round(st.minutes / app.parts)), force: !cur?.status && (!cur?.edited || cur.minutes !== Math.round(st.minutes / app.parts)) }); if (k === 1) plan = pl; }
       if (plan.mode === 'stop') toast('Bugün antrenman önerilmiyor — ayrıntı ana sayfada.'); else toast('Plan güncellendi');
       then ? then(plan) : render();
       return true;
@@ -87,9 +92,9 @@ function scaleMinutes(cur) {
 // ---- Kabuk ----
 const NAV = [['#/', 'Ana Sayfa', 'home'], ['#/antrenman', 'Antrenman', 'dumbbell'], ['#/hareketler', 'Hareketler', 'run'], ['#/takvim', 'Takvim', 'calendar'], ['#/gelisim', 'Gelişim', 'chart'], ['#/profil', 'Profil', 'user']];
 const ROUTES = {
-  '': Home, antrenman: Workout, run: Run, hareketler: Library, hareket: Library, takvim: Calendar, gelisim: Progress, profil: Profile, kurulum: Profile, boks: Boxing, mobilite: Mobility, birlikte: Together,
+  '': Home, program: Program, antrenman: Workout, run: Run, hareketler: Library, hareket: Library, takvim: Calendar, gelisim: Progress, profil: Profile, kurulum: Profile, boks: Boxing, mobilite: Mobility, birlikte: Together,
 };
-const TITLES = { '': 'Ana Sayfa', antrenman: 'Antrenman', hareketler: 'Hareketler', hareket: 'Hareket', takvim: 'Takvim', gelisim: 'Gelişim', profil: 'Profil', kurulum: 'Başlangıç değerlendirmesi', boks: 'Boks Akademisi', mobilite: 'Mobilite ve Pilates', birlikte: 'Birlikte Spor' };
+const TITLES = { '': 'Ana Sayfa', program: 'Program', antrenman: 'Antrenman', hareketler: 'Hareketler', hareket: 'Hareket', takvim: 'Takvim', gelisim: 'Gelişim', profil: 'Profil', kurulum: 'Başlangıç değerlendirmesi', boks: 'Boks Akademisi', mobilite: 'Mobilite ve Pilates', birlikte: 'Birlikte Spor' };
 
 function applyTheme() {
   const s = store.settings(), r = document.documentElement;
@@ -133,7 +138,7 @@ function render() {
   top.innerHTML = `<div class="title">${esc(TITLES[route] ?? '')}</div><button class="chip-btn" id="swBtn" aria-label="Profil değiştir"><span class="dot"></span>${esc(app.p.name)}</button><button class="icon-btn" id="thBtn" aria-label="Tema değiştir">◐</button>`;
   $('#swBtn').onclick = switchProfile;
   $('#thBtn').onclick = () => { const order = ['auto', 'light', 'dark'], s = store.settings(); store.setSetting('theme', order[(order.indexOf(s.theme) + 1) % 3]); applyTheme(); toast('Tema: ' + { auto: 'sistem', light: 'açık', dark: 'koyu' }[store.settings().theme]); };
-  const base = '#/' + (route === 'hareket' ? 'hareketler' : ['boks', 'mobilite', 'birlikte', 'run'].includes(route) ? 'antrenman' : route === 'kurulum' ? 'profil' : route);
+  const base = '#/' + (route === 'hareket' ? 'hareketler' : route === 'program' ? 'takvim' : ['boks', 'mobilite', 'birlikte', 'run'].includes(route) ? 'antrenman' : route === 'kurulum' ? 'profil' : route);
   nav.innerHTML = NAV.map(([h, l, i]) => `<a href="${h}" class="${h === base || (h === '#/' && base === '#/') ? 'on' : ''}">${icon(i)}<span>${l}</span></a>`).join('');
   try {
     cleanup = view.render(app, main, params, route) || null;

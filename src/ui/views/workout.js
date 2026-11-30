@@ -1,30 +1,34 @@
 // Antrenman planı: süre seçimi, gerekçeler, manuel düzenleme (değiştir/taşı/atla/sırala), başlatma.
 import { esc, modal, confirmBox } from '../dom.js';
 import { fmtDay, fmtDur, addDays } from '../../engine/dates.js';
-import { planDay, alternativesFor, replaceItem, removeItem, moveItem, setItemSets } from '../../engine/planner.js';
+import { planDay, alternativesFor, replaceItem, removeItem, moveItem, setItemSets, partKey } from '../../engine/planner.js';
+import { BENEFITS } from '../../data/benefits.js';
 import { EXERCISE_BY_ID } from '../../data/exercises.js';
 import { DURATIONS } from '../../data/constants.js';
 import { doseText, thumb, PHASE, modeTag, planSummary } from '../fmt.js';
 
 export function render(app, main, params) {
   const p = app.p, date = /^\d{4}-\d{2}-\d{2}$/.test(params[0] || '') ? params[0] : app.today();
-  const isToday = date === app.today();
-  let plan = app.plan(date);
-  if (!plan && (date >= app.today())) plan = app.ensurePlan(date);
+  const isToday = date === app.today(), parts = app.parts, part = Math.min(parts, Math.max(1, +params[1] || 1));
+  let plan = app.plan(date, part);
+  if (!plan && (date >= app.today())) plan = app.ensurePlan(date, { part });
+  const key = partKey(date, part);
   const ck = p.checkins[date];
   const save = (pl) => { app.savePlan(pl); app.render(); };
 
   const items = (phase) => plan.items.filter((i) => i.phase === phase).map((it) => {
     const ex = EXERCISE_BY_ID[it.exId];
     return `<li data-uid="${it.uid}">${thumb(ex)}<div class="grow"><a href="#/hareket/${ex.id}" style="color:inherit;font-weight:650;text-decoration:none">${esc(ex.name)}</a>
-      <div class="muted small">${esc(doseText(it))} · ~${fmtDur(it.estSec)}</div>${it.sub ? `<div class="small" style="color:var(--warn)">${esc(EXERCISE_BY_ID[it.sub]?.name)} yerine</div>` : ''}</div>
+      <div class="muted small">${esc(doseText(it))} · ~${fmtDur(it.estSec)}</div>${BENEFITS[ex.id] && it.phase === 'main' ? `<div class="small" style="color:var(--accent)">${esc(BENEFITS[ex.id])}</div>` : ''}${it.sub ? `<div class="small" style="color:var(--warn)">${esc(EXERCISE_BY_ID[it.sub]?.name)} yerine</div>` : ''}</div>
       <button class="icon-btn" data-a="menu" aria-label="${esc(ex.name)} seçenekleri">⋯</button></li>`;
   }).join('');
 
   main.innerHTML = `
   <div class="row between"><div><h1 style="font-size:1.3rem">${esc(fmtDay(date, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>${plan ? `<p class="muted small">${esc(planSummary(plan))}</p>` : ''}</div>${plan ? modeTag(plan.mode) : ''}</div>
   ${plan?.status === 'skipped' ? `<div class="note">Bu gün dinlenme olarak işaretlendi. Kaçırılan antrenman sonraki günlere yük olarak eklenmez.</div>` : ''}
-  <div class="card"><h3>Süre</h3><p class="muted small">Isınma, dinlenme ve soğuma bu süreye dahildir.</p>
+  <div class="card"><div class="row between"><h3>Günde kaç seans?</h3><div class="seg">${[1, 2, 3].map((n) => `<button data-a="parts" data-v="${n}" class="${parts === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+    ${parts > 1 ? `<div class="chips" style="margin-top:10px">${Array.from({ length: parts }, (_, i) => { const pl = app.p.plans[partKey(date, i + 1)]; return `<a class="chip ${i + 1 === part ? 'on' : ''}" style="display:inline-flex;align-items:center;text-decoration:none" href="#/antrenman/${date}/${i + 1}">${esc(pl?.partName || (i + 1) + '. seans')}${pl?.status === 'done' ? ' ✓' : ''}</a>`; }).join('')}</div>` : ''}</div>
+  <div class="card"><h3>Süre${parts > 1 ? ' (bu seans)' : ''}</h3><p class="muted small">Isınma, dinlenme ve soğuma bu süreye dahildir.</p>
     <div class="chips" style="margin-top:8px">${DURATIONS.map((m) => `<button class="chip ${plan?.minutes === m ? 'on' : ''}" data-a="min" data-v="${m}">${m} dk</button>`).join('')}
     <input type="number" inputmode="numeric" min="3" max="180" placeholder="Özel" id="cmin" style="width:90px;min-height:38px" value="${plan && !DURATIONS.includes(plan.minutes) ? plan.minutes : ''}" aria-label="Özel süre"><button class="chip" data-a="cmin">Uygula</button></div>
     ${isToday ? `<div class="row between" style="margin-top:12px"><span class="small muted">${ck ? `Enerji ${ck.energy}/5 · Yorgunluk ${ck.fatigue}/5${Object.keys(ck.pain || {}).length ? ' · ağrı kaydı var' : ''}` : 'Günlük durum girilmedi'}</span><button class="btn sm" data-a="checkin">${ck ? 'Güncelle' : 'Durum gir'}</button></div>` : ''}</div>
@@ -38,7 +42,7 @@ export function render(app, main, params) {
 
   const regen = async (minutes) => {
     if (plan?.edited && !(await confirmBox('Elle yaptığın değişiklikler silinip plan yeniden oluşturulsun mu?', 'Yeniden oluştur'))) return;
-    save(planDay(p, { date, minutes, checkin: p.checkins[date] || null }));
+    save(planDay(p, { date, minutes, checkin: p.checkins[date] || null, part, parts }));
   };
   main.onclick = async (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;
@@ -48,7 +52,8 @@ export function render(app, main, params) {
     if (a === 'create') return regen(p.info.dailyMinutes || 20);
     if (a === 'regen') return regen(plan.minutes);
     if (a === 'checkin') return app.checkin();
-    if (a === 'start') return app.go('#/run');
+    if (a === 'start') return app.go('#/run/' + part);
+    if (a === 'parts') { const n = +b.dataset.v; app.update((pp) => { pp.info.sessionsPerDay = n; }, { meta: true }); app.toast(n === 1 ? 'Günde tek seans' : `Günde ${n} seans: süre bölündü`); return app.go('#/antrenman/' + date); }
     if (a === 'skip') { plan.status = 'skipped'; return save(plan); }
     if (a === 'unskip') { delete plan.status; return save(plan); }
     if (a === 'move') {
@@ -56,8 +61,8 @@ export function render(app, main, params) {
         async (act, _b, sh) => {
           if (act !== 'ok') return;
           const to = sh.querySelector('#mvd').value; if (!to || to === date) return true;
-          if (p.plans[to] && !(await confirmBox(`${fmtDay(to)} gününde zaten plan var. Değiştirilsin mi?`))) return true;
-          app.update((pp) => { const pl = pp.plans[date]; delete pp.plans[date]; pl.date = to; pl.edited = true; pl.updatedAt = new Date().toISOString(); pp.plans[to] = pl; });
+          if (p.plans[partKey(to, part)] && !(await confirmBox(`${fmtDay(to)} gününde zaten plan var. Değiştirilsin mi?`))) return true;
+          app.update((pp) => { const pl = pp.plans[key]; delete pp.plans[key]; pl.date = to; pl.edited = true; pl.updatedAt = new Date().toISOString(); pp.plans[partKey(to, part)] = pl; });
           app.toast('Plan taşındı'); app.go('#/antrenman/' + to); return true;
         });
     }

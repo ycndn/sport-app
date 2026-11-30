@@ -25,7 +25,7 @@ export function render(app, main) {
   }
   const ss = byDay[sel] || [], pl = p.plans[sel], wd = weekday(sel);
   const isCourse = p.id === 'YC' && (p.info.courseDays || []).includes(wd), isTrain = (p.info.days || []).includes(wd);
-  main.innerHTML = `
+  main.innerHTML = `<div class="row" style="gap:8px;margin-bottom:8px"><span class="btn sm primary">Takvim</span><a class="btn sm" href="#/program">Program (hafta / ay)</a></div>
     <div class="row between"><button class="icon-btn" data-a="prev" aria-label="Önceki ay">‹</button><h2>${first.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })}</h2><button class="icon-btn" data-a="next" aria-label="Sonraki ay">›</button></div>
     <div class="card"><div class="cal">${[1, 2, 3, 4, 5, 6, 0].map((i) => `<div class="h">${DAY_SHORT[i]}</div>`).join('')}${cells.join('')}</div>
       <div class="row wrap small muted" style="margin-top:10px;gap:12px"><span><b class="d-done" style="display:inline-block;width:8px;height:8px;border-radius:50%"></b> tamam</span><span><b class="d-part" style="display:inline-block;width:8px;height:8px;border-radius:50%"></b> kısmi</span><span><b class="d-plan" style="display:inline-block;width:8px;height:8px;border-radius:50%"></b> plan</span>${p.id === 'YC' ? '<span><b class="d-course" style="display:inline-block;width:8px;height:8px;border-radius:50%"></b> boks kursu</span>' : ''}</div></div>

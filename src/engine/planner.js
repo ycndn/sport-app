@@ -12,7 +12,8 @@ const PRIORITY = {
     legs: ['squat', 'glute-bridge'], core: ['plank', 'dead-bug', 'bird-dog'], conditioning: ['shadow'], grip: ['grip'], mobility: ['cat-cow', 'bird-dog'],
   },
   YHC: {
-    posture: ['face-pull', 'band-w-pull', 'prone-raise', 'band-row', 'wall-slide', 'scap-squeeze', 'chin-tuck'], pull: ['dead-hang', 'band-row', 'db-row'],
+    posture: ['face-pull', 'band-w-pull', 'scap-squeeze', 'prone-raise', 'band-row', 'wall-slide', 'chin-tuck'], release: ['upper-trap-stretch', 'neck-flexion-stretch', 'wall-slide', 'cat-cow'],
+    knee: ['straight-leg-raise', 'heel-slides', 'ankle-pumps', 'legs-up'], pull: ['dead-hang', 'band-row', 'db-row', 'negative-pullup'],
     push: ['band-chest-press', 'wall-pushup', 'knee-pushup', 'lateral-raise'], arms: ['biceps-curl', 'band-curl'],
     legs: ['half-squat', 'glute-bridge', 'side-leg-raise', 'calf-raise'], core: ['dead-bug', 'plank', 'bird-dog', 'pilates-ball-squeeze'],
     balance: ['single-leg', 'calf-raise'], mobility: ['cat-cow', 'neck-tilt'], grip: ['grip'],
@@ -20,16 +21,24 @@ const PRIORITY = {
 };
 const GROUPS = {
   YC: ['boxing', 'push', 'pull', 'legs', 'core', 'conditioning', 'grip'],
-  YHC: ['posture', 'pull', 'legs', 'push', 'arms', 'core', 'balance', 'mobility', 'grip'],
+  YHC: ['posture', 'release', 'knee', 'pull', 'legs', 'push', 'arms', 'core', 'balance', 'mobility', 'grip'],
 };
-const WARMUP = { YC: ['marching', 'cat-cow', 'guard'], YHC: ['marching', 'neck-tilt', 'cat-cow', 'chin-tuck'] };
-const COOLDOWN = { YC: ['child-pose', 'breathing'], YHC: ['child-pose', 'neck-tilt', 'wall-slide', 'cat-cow'] };
-const GROUP_NAMES = { boxing: 'boks tekniği', push: 'itiş', pull: 'çekiş', legs: 'bacak/kalça', core: 'core', conditioning: 'kondisyon', grip: 'kavrama', mobility: 'mobilite', posture: 'duruş', balance: 'denge', arms: 'kol' };
+const WARMUP = { YC: ['marching', 'cat-cow', 'guard'], YHC: ['marching', 'neck-tilt', 'cat-cow', 'chin-tuck', 'ankle-pumps'] };
+const COOLDOWN = { YC: ['child-pose', 'breathing'], YHC: ['upper-trap-stretch', 'neck-flexion-stretch', 'child-pose', 'legs-up'] };
+// Günde birden çok seans: seans başına odak grupları (kullanıcı Profil/Antrenman'dan 1–3 seçer)
+export const PARTS = {
+  YHC: { 2: [{ name: 'Sabah', groups: ['posture', 'pull', 'legs', 'push', 'arms', 'core'] }, { name: 'Akşam', groups: ['release', 'knee', 'posture', 'balance'] }],
+    3: [{ name: 'Sabah', groups: ['release', 'knee', 'posture', 'mobility'] }, { name: 'Öğle', groups: ['posture', 'pull', 'legs', 'push', 'arms', 'core', 'balance'] }, { name: 'Akşam', groups: ['release', 'knee', 'posture', 'core'] }] },
+  YC: { 2: [{ name: 'Sabah', groups: ['boxing', 'conditioning'] }, { name: 'Akşam', groups: ['push', 'pull', 'legs', 'core', 'grip'] }],
+    3: [{ name: 'Sabah', groups: ['boxing'] }, { name: 'Öğle', groups: ['push', 'pull', 'legs', 'grip'] }, { name: 'Akşam', groups: ['core', 'conditioning', 'mobility'] }] },
+};
+export const partKey = (date, part = 1) => (part > 1 ? `${date}|${part}` : date);
+const GROUP_NAMES = { boxing: 'boks tekniği', push: 'itiş', pull: 'çekiş', legs: 'bacak/kalça', core: 'core', conditioning: 'kondisyon', grip: 'kavrama', mobility: 'mobilite', posture: 'duruş', balance: 'denge', arms: 'kol', release: 'kulunç/boyun gevşetme', knee: 'diz ve dolaşım' };
 
-export const PLAN_V = 3; // planlama kuralları değişince artar → düzenlenmemiş kayıtlı planlar yeniden üretilir
-export function phaseBudget(totalSec) {
+export const PLAN_V = 4; // planlama kuralları değişince artar → düzenlenmemiş kayıtlı planlar yeniden üretilir
+export function phaseBudget(totalSec, pid) {
   const warm = Math.min(420, Math.max(45, Math.round(totalSec * 0.15)));
-  const cool = Math.min(300, Math.max(40, Math.round(totalSec * 0.12)));
+  const cool = Math.min(pid === 'YHC' ? 480 : 300, Math.max(40, Math.round(totalSec * (pid === 'YHC' ? 0.2 : 0.12))));
   return { warm, cool, main: Math.max(0, totalSec - warm - cool) };
 }
 
@@ -94,7 +103,7 @@ function fillPhase(cands, budget, phase, { growMax = true } = {}) {
   for (const it of cands) {
     // ana bölümde hareket en az 2 setle girer (set halinde çalışma); sığmıyorsa ve hiç hareket yoksa 1 set
     const one = { ...it, sets: phase === 'main' ? Math.min(2, it.target || 2) : 1 };
-    if (phase === 'main' && used + itemSeconds(one) > budget && (!items.length || budget < 600)) one.sets = 1;
+    if (phase === 'main' && used + itemSeconds(one) > budget && (!items.length || budget < 300)) one.sets = 1;
     const ex = EXERCISE_BY_ID[it.exId];
     if (ex.mode === 'time' && used + itemSeconds(one) > budget) one.dur = ex.limits.dur?.[0] || one.dur;
     const s = itemSeconds(one);
@@ -127,9 +136,10 @@ function fillPhase(cands, budget, phase, { growMax = true } = {}) {
   return { items, used };
 }
 
-export function planDay(profile, { date, minutes, checkin = null } = {}) {
+export function planDay(profile, { date, minutes, checkin = null, part = 1, parts = 1 } = {}) {
   const day = assessDay(profile, date, checkin);
-  const base = { id: uid('pl'), v: PLAN_V, date, profileId: profile.id, minutes, createdAt: new Date().toISOString(), edited: false };
+  const partDef = parts > 1 ? PARTS[profile.id]?.[parts]?.[part - 1] : null;
+  const base = { id: uid('pl'), v: PLAN_V, date, profileId: profile.id, minutes, part, parts, partName: partDef?.name || null, createdAt: new Date().toISOString(), edited: false };
   if (day.mode === 'stop') return { ...base, mode: 'stop', items: [], totalSec: 0, reasons: day.reasons };
   const total = Math.round(minutes * 60);
   const ctx = { pain: day.pain, maxIntensity: day.maxIntensity };
@@ -150,7 +160,7 @@ export function planDay(profile, { date, minutes, checkin = null } = {}) {
     const items = fillPhase(pick(['cat-cow', 'neck-tilt', 'child-pose'], 'cooldown', used), Math.min(total, 360), 'cooldown').items;
     return finish({ ...base, mode: 'rest', items, reasons });
   }
-  const b = phaseBudget(total);
+  const b = phaseBudget(total, pid);
   const used = new Set();
   const warm = fillPhase(pick(WARMUP[pid], 'warmup', used), b.warm, 'warmup');
   const cool = fillPhase(pick(COOLDOWN[pid], 'cooldown', used), b.cool, 'cooldown');
@@ -158,12 +168,12 @@ export function planDay(profile, { date, minutes, checkin = null } = {}) {
 
   // Kas grubu dengesi: son 7 günde en az çalışılan gruplar öne; eşitlikte güne göre döngüsel sıra.
   const load = recentFocusLoad(profile, date);
-  let groups = [...GROUPS[pid]];
+  let groups = partDef ? [...partDef.groups] : [...GROUPS[pid]];
   if (day.mode === 'course') groups = ['core', 'mobility', 'legs'];
   const rot = dayNum(date) % groups.length;
   const order = groups.map((g, i) => ({ g, l: load[g] || 0, r: (i - rot + groups.length) % groups.length }))
     .sort((a, b2) => a.l - b2.l || (pid === 'YHC' ? groups.indexOf(a.g) - groups.indexOf(b2.g) : a.r - b2.r)).map((x) => x.g);
-  if (pid === 'YC' && day.mode !== 'course') { order.splice(order.indexOf('boxing'), 1); order.unshift('boxing'); }
+  if (pid === 'YC' && day.mode !== 'course' && order.includes('boxing')) { order.splice(order.indexOf('boxing'), 1); order.unshift('boxing'); }
   const prio = PRIORITY[pid];
   const boxingIds = () => {
     const bx = profile.boxing || {};
@@ -174,7 +184,7 @@ export function planDay(profile, { date, minutes, checkin = null } = {}) {
   const mainCands = [];
   for (const g of order) {
     const ids = g === 'boxing' ? boxingIds() : prio[g] || [];
-    const n = g === 'boxing' ? (mainBudget > 900 ? 3 : 2) : 1;
+    const n = g === 'boxing' ? (mainBudget > 900 ? 3 : 2) : pid === 'YHC' && g === 'posture' ? (mainBudget > 700 ? 2 : 1) : pid === 'YHC' && g === 'release' ? (mainBudget > 1000 ? 2 : 1) : pid === 'YHC' && g === 'knee' && mainBudget > 900 ? 2 : 1;
     let got = 0;
     for (const id of ids) {
       if (got >= n) break;
@@ -284,6 +294,8 @@ export function planTogether(profiles, { date, minutes, checkins = {}, work = 40
 
 // ---- YHC Mobilite & Pilates rutinleri (5–30 dk, düşük yoğunluk, ağrı geçmişine göre filtre) ----
 export const ROUTINE_FOCUS = {
+  kulunc: { label: 'Kulunç açma', ids: ['upper-trap-stretch', 'neck-flexion-stretch', 'scap-squeeze', 'face-pull', 'band-w-pull', 'wall-slide', 'chin-tuck', 'cat-cow'] },
+  diz: { label: 'Diz ve dolaşım (ödem)', ids: ['ankle-pumps', 'heel-slides', 'straight-leg-raise', 'legs-up', 'glute-bridge', 'calf-raise'] },
   boyun: { label: 'Boyun ve omuz', ids: ['chin-tuck', 'scap-squeeze', 'face-pull', 'band-row', 'neck-tilt', 'lateral-raise'] },
   sirt: { label: 'Sırt ve duruş', ids: ['scap-squeeze', 'band-row', 'face-pull', 'bird-dog', 'cat-cow', 'db-row'] },
   core: { label: 'Pilates ve core', ids: ['dead-bug', 'bird-dog', 'glute-bridge', 'pilates-ball-squeeze', 'plank'] },
@@ -301,7 +313,7 @@ export function planRoutine(profile, { date, minutes, focus = 'tum', checkin = n
   const pick = (ids, phase) => ids.map((id) => resolve(id, profile, ctx)).filter((r) => r && !used.has(r.ex.id) && r.ex.phases.includes(phase) && used.add(r.ex.id)).map((r) => makeItem(r.ex, profile, phase, day.factor, r.from));
   const warmB = Math.max(40, Math.round(total * 0.15)), coolB = Math.max(40, Math.round(total * 0.15));
   const warm = fillPhase(pick(['marching', 'neck-tilt', 'cat-cow'], 'warmup'), warmB, 'warmup');
-  const cool = fillPhase(pick(['child-pose', 'neck-tilt'], 'cooldown'), coolB, 'cooldown');
+  const cool = fillPhase(pick(['upper-trap-stretch', 'child-pose', 'legs-up'], 'cooldown'), coolB, 'cooldown');
   const main = fillPhase(pick(ROUTINE_FOCUS[focus].ids, 'main'), total - warm.used - cool.used, 'main');
   return finish({ ...base, mode: day.mode === 'normal' || day.mode === 'course' ? 'normal' : day.mode, items: [...warm.items, ...main.items, ...cool.items], reasons });
 }

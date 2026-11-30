@@ -24,7 +24,7 @@ export function newSession(plan, { painBefore = {}, checkin = null, together = f
   const entries = {};
   for (const it of plan.items) entries[it.uid] = { exId: it.exId, phase: it.phase, target: { sets: it.sets, reps: it.reps, dur: it.dur, weight: it.weight }, sets: [], difficulty: null, painChange: null, pain: null, skipped: false };
   const t = new Date().toISOString();
-  return { id: uid('ss'), date: plan.date, planId: plan.id, profileId: plan.profileId, mode: plan.mode, startedAt: t, endedAt: null, status: 'active', activeSec: 0, plannedSec: plan.totalSec, painBefore, painAfter: null, checkin, together, entries, updatedAt: t };
+  return { id: uid('ss'), date: plan.date, part: plan.part || 1, planId: plan.id, profileId: plan.profileId, mode: plan.mode, startedAt: t, endedAt: null, status: 'active', activeSec: 0, plannedSec: plan.totalSec, painBefore, painAfter: null, checkin, together, entries, updatedAt: t };
 }
 
 export function logSet(session, itemUid, { reps = null, weight = null, dur = null } = {}) {

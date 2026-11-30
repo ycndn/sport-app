@@ -28,7 +28,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
   ok(d.profiles.YC.setupDone && d.profiles.YC.info.age === 28 && !d.profiles.YHC.setupDone, 'kurulum kaydedildi, YHC etkilenmedi');
   ok(d.profiles.YC.measurements.length === 1 && d.profiles.YC.exState.pushup.level.reps === 12, 'başlangıç kilosu ölçüme, performans başlangıç dozuna yansıdı');
   await shot('01-ana-sayfa');
-  for (const r of ['#/antrenman', '#/hareketler', '#/hareket/pushup', '#/hareket/hook', '#/takvim', '#/gelisim', '#/profil', '#/boks', '#/birlikte', '#/mobilite']) { await go(r); ok(!(await overflow()), `${r} 360px'te taşma yok`); }
+  for (const r of ['#/program', '#/antrenman', '#/hareketler', '#/hareket/pushup', '#/hareket/hook', '#/takvim', '#/gelisim', '#/profil', '#/boks', '#/birlikte', '#/mobilite']) { await go(r); ok(!(await overflow()), `${r} 360px'te taşma yok`); }
   await go('#/hareket/jab'); await shot('02-hareket');
   await p.click('.anim-ctrl [data-a="play"]'); await p.click('.anim-ctrl [data-speed="0.5"]'); await p.click('.anim-ctrl [data-a="guides"]');
   ok(!(await p.isVisible('.anim-svg .trace')), 'animasyon kontrolleri (duraklat/hız/kılavuz) çalışır');

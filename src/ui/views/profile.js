@@ -19,7 +19,7 @@ export function render(app, main, _params, route) {
     <label class="f">Hedefler</label><div class="chips">${Object.entries(GOALS).map(([k, l]) => chip('goals', k, I.goals.includes(k), l)).join('')}</div>
     <label class="f">Antrenman için uygun günler</label><div class="chips">${[1, 2, 3, 4, 5, 6, 0].map((d) => chip('days', d, I.days.includes(d), DAY_NAMES[d].slice(0, 3))).join('')}</div>
     ${p.id === 'YC' ? `<label class="f">Boks kursu günleri</label><div class="chips">${[1, 2, 3, 4, 5, 6, 0].map((d) => chip('courseDays', d, I.courseDays.includes(d), DAY_NAMES[d].slice(0, 3))).join('')}</div>` : ''}
-    <div class="grid2"><div><label class="f">Günlük süre (dk)</label><input type="number" name="dailyMinutes" min="5" max="180" value="${I.dailyMinutes}"></div><div><label class="f">Haftalık hedef (antrenman)</label><input type="number" name="weeklySessions" min="1" max="7" value="${I.weeklySessions}"></div></div>
+    <div class="grid2"><div><label class="f">Günlük süre (dk)</label><input type="number" name="dailyMinutes" min="5" max="180" value="${I.dailyMinutes}"></div><div><label class="f">Günde seans sayısı</label><select name="sessionsPerDay">${[1, 2, 3].map((n) => `<option value="${n}" ${(I.sessionsPerDay || 1) === n ? 'selected' : ''}>${n}${n > 1 ? ' (süre bölünür)' : ''}</option>`).join('')}</select></div><div><label class="f">Haftalık hedef (antrenman)</label><input type="number" name="weeklySessions" min="1" max="7" value="${I.weeklySessions}"></div></div>
     <label class="f">Mevcut performans</label><div class="grid3"><div><input type="number" name="pushups" min="0" max="200" placeholder="Şınav" value="${I.performance.pushups ?? ''}" aria-label="Tek seferde şınav"></div><div><input type="number" name="pullups" min="0" max="100" placeholder="Barfiks" value="${I.performance.pullups ?? ''}" aria-label="Barfiks"></div><div><input type="number" name="plankSec" min="0" max="900" placeholder="Plank sn" value="${I.performance.plankSec ?? ''}" aria-label="Plank süresi"></div></div>
     <label class="f">Sağlık notu (isteğe bağlı, yalnızca bu cihazda)</label><textarea name="medicalNote" maxlength="500">${esc(I.medicalNote)}</textarea></div>
 
@@ -91,7 +91,7 @@ export function render(app, main, _params, route) {
     const w = num(f.get('weight'));
     app.update((pp) => {
       pp.name = String(f.get('name') || pp.id).trim() || pp.id;
-      Object.assign(pp.info, { age: num(f.get('age')), height: num(f.get('height')), weight: w, experience: f.get('experience'), limitations: on('limitations'), goals: on('goals'), days, courseDays: pp.id === 'YC' ? on('courseDays').map(Number) : [], dailyMinutes: Math.min(180, Math.max(5, num(f.get('dailyMinutes')) || 20)), weeklySessions: Math.min(7, Math.max(1, num(f.get('weeklySessions')) || 3)), medicalNote: String(f.get('medicalNote') || '') });
+      Object.assign(pp.info, { age: num(f.get('age')), height: num(f.get('height')), weight: w, experience: f.get('experience'), limitations: on('limitations'), goals: on('goals'), days, courseDays: pp.id === 'YC' ? on('courseDays').map(Number) : [], dailyMinutes: Math.min(180, Math.max(5, num(f.get('dailyMinutes')) || 20)), weeklySessions: Math.min(7, Math.max(1, num(f.get('weeklySessions')) || 3)), sessionsPerDay: Math.min(3, Math.max(1, num(f.get('sessionsPerDay')) || 1)), medicalNote: String(f.get('medicalNote') || '') });
       Object.assign(pp.info.performance, { pushups: num(f.get('pushups')), pullups: num(f.get('pullups')), plankSec: num(f.get('plankSec')) });
       for (const eq of EQUIPMENT) if (!eq.fixed) pp.equipment[eq.id].has = !!f.get('eq_' + eq.id);
       pp.equipment.dumbbell.weights = [...new Set(weights)].sort((a, b) => a - b);
@@ -106,7 +106,7 @@ export function render(app, main, _params, route) {
         if (pl != null && pl > 0) lv('pullup', { reps: Math.max(1, Math.min(15, Math.round(pl * 0.6))) });
         if (pk != null) lv('plank', { dur: Math.max(15, Math.min(120, Math.round((pk * 0.6) / 5) * 5)) });
       }
-      delete pp.plans[app.today()];
+      for (const k of Object.keys(pp.plans)) if (k.startsWith(app.today()) && !pp.plans[k].status) delete pp.plans[k];
     }, { meta: true });
     toast('Kaydedildi'); app.go(setup ? '#/' : '#/profil');
   };

@@ -21,7 +21,15 @@ export function render(app, main) {
   const course = app.isCourseDay(d), trainDay = app.isTrainingDay(d);
 
   let today;
-  if (plan?.mode === 'stop') {
+  const multi = app.parts > 1 ? app.dayPlans(d) : null;
+  if (multi && plan?.mode !== 'stop') {
+    const next = multi.find((x) => x.status !== 'done');
+    today = `<div class="card hero"><span class="muted small">${esc(fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }))}${course ? ' · Boks kursu günü' : ''}</span>
+      <h1 style="margin:6px 0 8px">Bugün ${multi.length} seans</h1>
+      ${multi.map((x) => `<div class="row between" style="padding:8px 0;border-top:1px solid rgb(255 255 255 / .25)"><div><b>${esc(x.partName || x.part + '. seans')}</b><div class="small muted">${esc(planSummary(x))}</div></div>${x.status === 'done' ? '<span class="tag">✓ Tamam</span>' : `<a class="btn sm white" href="#/run/${x.part}">Başlat</a>`}</div>`).join('')}
+      ${next ? '' : '<p class="muted">Bugünkü tüm seanslar tamam.</p>'}
+      <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" data-a="checkin">${ck ? 'Durumu güncelle' : 'Günlük durum'}</button><a class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" href="#/program">Yarın ve bu hafta</a></div></div>`;
+  } else if (plan?.mode === 'stop') {
     today = `<div class="card" style="border-color:var(--bad)"><h2>Bugün antrenman önerilmiyor</h2><p>${esc(plan.reasons[0])}</p><button class="btn" data-a="checkin">Durumu güncelle</button></div>`;
   } else if (session) {
     today = `<div class="card hero"><div class="row between"><h2>Bugün tamamlandı</h2><span class="tag">${session.status === 'completed' ? 'Tamam' : 'Kısmi'}</span></div>
@@ -34,7 +42,7 @@ export function render(app, main) {
       <p class="muted">${restDay ? 'Dinlenmek de antrenmanın parçası. İstersen kısa ve hafif bir seans yapabilirsin.' : plan ? esc(planSummary(plan)) : `Hedef süre ${p.info.dailyMinutes} dk`}</p>
       ${plan ? `<div class="row" style="margin:6px 0">${modeTag(plan.mode)}</div>` : ''}
       <button class="btn big white" data-a="start" style="margin-top:12px">${restDay ? 'Hafif seans başlat' : '▶ Antrenmanı başlat'}</button>
-      <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" data-a="checkin">${ck ? 'Durumu güncelle' : 'Günlük durum'}</button><a class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" href="#/antrenman">Planı düzenle</a></div></div>`;
+      <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" data-a="checkin">${ck ? 'Durumu güncelle' : 'Günlük durum'}</button><a class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" href="#/antrenman">Planı düzenle</a><a class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" href="#/program">Yarın / hafta</a></div></div>`;
   }
 
   main.innerHTML = `

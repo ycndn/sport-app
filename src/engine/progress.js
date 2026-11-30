@@ -154,3 +154,16 @@ export function validateMeasurement(m) {
   if (!any) errs.push('En az bir değer girin');
   return errs;
 }
+
+// Yol haritası tahmini: ilerleme kuralları (YHC 3, YC 2 başarılı antrenmanda bir artış; YHC +1 tekrar/+5 sn, YC +2/+10)
+// ve hareketin programdaki haftalık sıklığı ile hedefe kaç haftada ulaşılacağını hesaplar. Tüm setler rahat tamamlanırsa geçerlidir.
+export function projectWeeks(profile, exId, param, target, perWeek) {
+  const ex = EXERCISE_BY_ID[exId]; if (!ex) return null;
+  const cur = baseDose(ex, profile), yhc = profile.id === 'YHC';
+  const value = param === 'dur' ? cur.dur : cur.reps;
+  if (value == null) return null;
+  if (value >= target) return { weeks: 0, from: value, done: true };
+  const step = param === 'dur' ? (yhc ? 5 : 10) : (yhc ? 1 : 2), need = yhc ? 3 : 2;
+  const sessions = Math.ceil((target - value) / step) * need;
+  return { from: value, sessions, weeks: perWeek > 0 ? Math.ceil(sessions / perWeek) : null };
+}

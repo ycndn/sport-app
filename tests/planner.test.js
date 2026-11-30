@@ -127,6 +127,31 @@ test('YHC: çeşitli, set halinde, güç ve duruş odaklı plan; nefes çalışm
     assert.ok(!pl.items.some((i) => i.exId === 'breathing'));
   }
 });
+test('YHC: kulunç açıcı hareketler çoğunlukta, diz/dolaşım hareketi var', async () => {
+  const { KULUNC, KNEE } = await import('../src/data/benefits.js');
+  for (const m of [15, 20, 30]) {
+    const pl = planDay(profile('YHC'), { date: MON, minutes: m });
+    const k = pl.items.filter((i) => KULUNC.has(i.exId)).length;
+    assert.ok(k / pl.items.length >= 0.5, `${m} dk kulunç oranı ${k}/${pl.items.length}`);
+    assert.ok(pl.items.some((i) => KNEE.has(i.exId)), `${m} dk diz hareketi yok`);
+  }
+});
+test('günde birden çok seans: süre bölünür, seans odakları farklı', () => {
+  const p = profile('YHC');
+  const parts = [1, 2, 3].map((part) => planDay(p, { date: MON, minutes: 7, part, parts: 3 }));
+  parts.forEach((pl) => { assert.ok(pl.totalSec <= 7 * 60 && pl.totalSec >= 7 * 60 * 0.8, String(pl.totalSec)); assert.ok(pl.partName); });
+  const f = (pl) => new Set(pl.items.filter((i) => i.phase === 'main').map((i) => EXERCISE_BY_ID[i.exId].focus));
+  assert.ok([...f(parts[1])].some((g) => ['pull', 'legs', 'push', 'arms', 'core'].includes(g)), 'öğle kuvvet');
+  assert.ok([...f(parts[0])].some((g) => ['release', 'knee', 'posture'].includes(g)), 'sabah kulunç/diz');
+});
+test('yol haritası tahmini: ilerleme kuralı ve sıklıkla tutarlı', async () => {
+  const { projectWeeks } = await import('../src/engine/progress.js');
+  const p = profile('YHC');
+  const r = projectWeeks(p, 'dead-hang', 'dur', 30, 2); // 15 sn → 30 sn: 3 artış × 3 antrenman = 9 antrenman, haftada 2 → 5 hafta
+  assert.equal(r.from, 15); assert.equal(r.sessions, 9); assert.equal(r.weeks, 5);
+  assert.equal(projectWeeks(p, 'dead-hang', 'dur', 10, 2).done, true);
+  assert.equal(projectWeeks(p, 'dead-hang', 'dur', 30, 0).weeks, null);
+});
 test('birlikte spor: ortak zaman çizelgesi, kişiye özel hareketler', () => {
   const T = planTogether([profile('YC'), profile('YHC')], { date: FRI, minutes: 20 });
   assert.ok(T.totalSec <= 20 * 60 && T.totalSec >= 20 * 60 * 0.9);

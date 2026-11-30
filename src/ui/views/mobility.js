@@ -4,7 +4,7 @@ import { planRoutine, ROUTINE_FOCUS } from '../../engine/planner.js';
 import { EXERCISE_BY_ID } from '../../data/exercises.js';
 import { doseText, thumb, planSummary } from '../fmt.js';
 
-let mins = 10, focus = 'boyun';
+let mins = 10, focus = 'kulunc';
 export function render(app, main) {
   const p = app.p, d = app.today();
   const plan = planRoutine(p, { date: d, minutes: mins, focus, checkin: p.checkins[d] || null });

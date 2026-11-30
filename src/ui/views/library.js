@@ -6,6 +6,7 @@ import { check, missingEquipment, baseDose } from '../../engine/exercises.js';
 import { unblockExercise } from '../../engine/progress.js';
 import { mountAnimator } from '../animator.js';
 import { thumb, doseText } from '../fmt.js';
+import { BENEFITS, KNEE, KNEE_INFO, KULUNC } from '../../data/benefits.js';
 
 const EQ = Object.fromEntries(EQUIPMENT.map((e) => [e.id, e.name]));
 const LEVEL = ['', 'Başlangıç', 'Orta', 'İleri'];
@@ -49,6 +50,7 @@ function detail(app, main, id) {
     <div class="row wrap"><span class="tag acc">${esc(CATEGORIES[ex.cat])}</span><span class="tag">${LEVEL[ex.level]}</span>${ex.equipment.map((q) => `<span class="tag ${miss.includes(q) ? 'warn' : ''}">${esc(EQ[q])}</span>`).join('')}</div>
     ${st?.blocked ? `<div class="note bad" style="margin-top:10px">Bu hareket durduruldu: ${esc(st.blockedReason || '')}. <button class="btn sm" data-a="unblock">Yeniden etkinleştir</button></div>` : ''}
     ${miss.length ? `<div class="note warn small" style="margin-top:10px">Eksik ekipman: ${miss.map((m) => EQ[m]).join(', ')}.${(ex.alt || []).length ? ' Planlayıcı alternatif hareketi kullanır.' : ''}</div>` : ''}
+    ${BENEFITS[ex.id] ? `<div class="card" style="border-color:var(--accent)"><h3>Ne kazanırsın?</h3><p>${esc(BENEFITS[ex.id])}</p>${KULUNC.has(ex.id) ? '<span class="tag acc">Kulunç açıcı</span> ' : ''}${KNEE.has(ex.id) ? '<span class="tag acc">Diz / dolaşım</span>' : ''}</div>` : ''}
     <div class="card" id="anim">${a ? '' : `<p class="muted">${esc(ex.animNote || 'Animasyon yok.')}</p>`}</div>
     ${a && ex.anim == null && ex.animRef ? `<p class="muted small">Animasyon: ${esc(EXERCISE_BY_ID[ex.animRef].name)} örneği.</p>` : ''}
     <div class="card"><h3>Çalışan kaslar</h3><div class="chips" style="margin-top:6px">${ex.muscles.map((m) => `<span class="tag">${esc(MUSCLES[m] || m)}</span>`).join('')}</div>
@@ -59,6 +61,7 @@ function detail(app, main, id) {
     <div class="card"><h3>Yaygın hatalar</h3>${li(ex.mistakes)}<h3 style="margin-top:12px">Güvenlik</h3>${li(ex.safety)}<h3 style="margin-top:12px">Uygun olmadığı durumlar</h3>${li(ex.notFor)}
       ${Object.keys(ex.loads).length ? `<p class="small muted" style="margin-top:8px">Yüklenen bölgeler: ${Object.keys(ex.loads).map((r) => REGIONS[r]).join(', ')}</p>` : ''}</div>
     ${alts.length ? `<div class="card"><h3>Alternatifler</h3><ul class="list">${alts.map(([k, x]) => `<li>${thumb(EXERCISE_BY_ID[x])}<a class="grow" href="#/hareket/${x}" style="color:inherit">${esc(EXERCISE_BY_ID[x].name)}<br><span class="muted small">${k}</span></a></li>`).join('')}</ul></div>` : ''}
+    ${KNEE.has(ex.id) ? `<div class="card"><h3>${esc(KNEE_INFO.title)}</h3><ul class="small" style="padding-left:18px">${KNEE_INFO.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><div class="note bad small">${esc(KNEE_INFO.urgent)}</div></div>` : ''}
     ${ex.cat === 'boxing' ? '<p class="note small">Teknik ayrıntıları boks hocanın tarifiyle uyumlu tut; farklılık varsa hocanın dediğini uygula.</p>' : ''}
     ${p.active ? `<a class="btn big primary" href="#/run" style="margin-top:12px">Antrenmana dön</a>` : ''}`;
   let ctl = null;

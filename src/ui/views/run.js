@@ -5,18 +5,19 @@ import { PLAY, PAUSE } from '../dom.js';
 import { fmtDur } from '../../engine/dates.js';
 import { createTimer } from '../../engine/timer.js';
 import { buildSteps, newSession, logSet, feedback, skipItem, completion, finishSession } from '../../engine/session.js';
-import { alternativesFor, replaceItem } from '../../engine/planner.js';
+import { alternativesFor, replaceItem, partKey } from '../../engine/planner.js';
+import { BENEFITS } from '../../data/benefits.js';
 import { blockExercise, generateProposals } from '../../engine/progress.js';
 import { EXERCISE_BY_ID, animOf } from '../../data/exercises.js';
 import { DIFFICULTY, REGIONS, RED_FLAGS } from '../../data/constants.js';
 import { mountAnimator } from '../animator.js';
 import { doseText, thumb, PHASE } from '../fmt.js';
 
-export function render(app, main) {
+export function render(app, main, params = []) {
   const p = app.p;
   let A = p.active;
   if (!A) {
-    const plan = app.plan(app.today());
+    const plan = app.plan(app.today(), +params[0] || 1);
     if (!plan || !plan.items.length || plan.mode === 'stop') { main.innerHTML = `<div class="card"><h2>Başlatılacak plan yok</h2><p class="muted">Önce bugünün planını oluştur.</p><a class="btn primary" href="#/antrenman">Plana git</a></div>`; return; }
     const ck = p.checkins[app.today()];
     A = { plan: structuredClone(plan), session: newSession(plan, { painBefore: ck?.pain || {}, checkin: ck || null }), stepIdx: 0, timer: null, clock: null, activeSec: 0 };
@@ -48,7 +49,7 @@ export function render(app, main) {
     let body = '';
     if (s.kind === 'work') {
       const isTime = !!s.sec;
-      body = `<div class="row between"><div><h2>${esc(ex.name)}</h2><p class="muted small">${PHASE[it.phase]} · Set ${s.set + 1}/${it.sets}${s.side ? ' · ' + s.side : ''}${ex.perSide && !isTime ? ' · her taraf' : ''}</p></div><a class="small" href="#/hareket/${ex.id}" data-a="info">Teknik</a></div>
+      body = `<div class="row between"><div><h2>${esc(ex.name)}</h2><p class="muted small">${PHASE[it.phase]} · Set ${s.set + 1}/${it.sets}${s.side ? ' · ' + s.side : ''}${ex.perSide && !isTime ? ' · her taraf' : ''}</p></div><a class="small" href="#/hareket/${ex.id}" data-a="info">Teknik</a></div>${BENEFITS[ex.id] ? `<p class="small" style="margin:0;color:var(--accent)">${esc(BENEFITS[ex.id])}</p>` : ''}
         <div class="anim-host"></div>
         ${isTime ? `<div class="clock" id="clk">${fmtDur(s.sec)}</div>` : `
         <div class="row between"><span>Tekrar <span class="muted small">(hedef ${it.reps})</span></span><div class="stepper"><button data-a="r-" aria-label="Azalt">−</button><output id="reps">${e.sets[s.set]?.reps ?? it.reps}</output><button data-a="r+" aria-label="Artır">+</button></div></div>
@@ -101,7 +102,7 @@ export function render(app, main) {
     const done = (painAfter) => {
       ended = true;
       const s = finishSession(A.session, { activeSec: clock.elapsed() / 1000, painAfter });
-      app.update((pp) => { pp.sessions.push(s); pp.active = null; const pl = pp.plans[s.date]; if (pl) pl.status = 'done'; pp.proposals.push(...generateProposals(pp, s.date)); });
+      app.update((pp) => { pp.sessions.push(s); pp.active = null; const pl = pp.plans[partKey(s.date, A.plan.part || 1)]; if (pl) pl.status = 'done'; pp.proposals.push(...generateProposals(pp, s.date)); });
       keepAwake(false); summary(s);
     };
     if (!regions.length) return done(null);

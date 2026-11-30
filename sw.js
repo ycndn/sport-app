@@ -1,9 +1,9 @@
 // Çevrimdışı önbellek: uygulama kabuğu önce önbellekten, ağ varsa arka planda güncellenir.
-const VERSION = 'spor-v0.3.0';
+const VERSION = 'spor-v0.4.0';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/app.js', 'src/ui/dom.js', 'src/ui/fmt.js', 'src/ui/animator.js',
   'src/ui/views/home.js', 'src/ui/views/workout.js', 'src/ui/views/run.js', 'src/ui/views/library.js', 'src/ui/views/calendar.js',
-  'src/ui/views/progress.js', 'src/ui/views/profile.js', 'src/ui/views/boxing.js', 'src/ui/views/mobility.js', 'src/ui/views/together.js',
+  'src/ui/views/progress.js', 'src/ui/views/profile.js', 'src/ui/views/boxing.js', 'src/ui/views/mobility.js', 'src/ui/views/together.js', 'src/ui/views/program.js', 'src/data/benefits.js',
   'src/engine/skeleton.js', 'src/engine/store.js', 'src/engine/planner.js', 'src/engine/exercises.js', 'src/engine/progress.js',
   'src/engine/session.js', 'src/engine/timer.js', 'src/engine/dates.js', 'src/data/exercises.js', 'src/data/constants.js', 'src/data/boxing.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())); });

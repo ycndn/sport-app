@@ -11,6 +11,9 @@ export function render(app, main, _params, route) {
   const p = app.p, setup = route === 'kurulum', I = p.info, course = p.boxing.course || COURSE;
   const form = `
   <form id="pf">
+  ${setup && !app.store.settings().gh.token ? `<div class="card" style="border-color:var(--accent)"><h2>Otomatik yedek (önerilir)</h2><p class="muted small">GitHub anahtarını (token) bir kez yapıştır; verilerin gizli <code>spor-yedek</code> deponda otomatik yedeklenir. Boş bırakabilirsin.</p>
+    <input type="password" id="ghTokSetup" placeholder="github_pat_…" autocomplete="off" value="${esc(app.store.settings().gh.token || '')}">
+    <details style="margin-top:6px"><summary class="small">Anahtar nasıl alınır?</summary><ol class="small" style="padding-left:18px"><li>github.com/new → ad <code>spor-yedek</code> → <b>Private</b> → oluştur.</li><li>github.com/settings/personal-access-tokens/new → Only select repositories: <code>spor-yedek</code> → Contents: <b>Read and write</b> → oluştur, kopyala.</li></ol></details></div>` : ''}
   <div class="card"><h2>${setup ? 'Başlangıç değerlendirmesi' : 'Kişisel bilgiler'}</h2>${setup ? '<p class="muted small">Planlar bu bilgilere göre oluşur. Her şeyi sonradan değiştirebilirsin.</p>' : ''}
     <div class="grid2"><div><label class="f">Görünen ad</label><input type="text" name="name" value="${esc(p.name)}" maxlength="20"></div><div><label class="f">Yaş</label><input type="number" name="age" min="10" max="100" value="${I.age ?? ''}"></div>
     <div><label class="f">Boy (cm)</label><input type="number" name="height" min="100" max="230" value="${I.height ?? ''}"></div><div><label class="f">Kilo (kg)</label><input type="number" step="0.1" name="weight" min="25" max="300" value="${I.weight ?? ''}"></div></div>
@@ -103,7 +106,7 @@ export function render(app, main, _params, route) {
     if (e.target.id === 'cons') { app.update((pp) => { pp.boxing.consolidate = e.target.checked; }, { meta: true }); toast(e.target.checked ? 'Pekiştirme modu açık' : 'Pekiştirme modu kapalı'); }
     if (e.target.id === 'owner') { app.store.setSetting('owner', e.target.value); toast('Bu telefon: ' + e.target.value); }
   };
-  main.querySelector('#pf').onsubmit = (e) => {
+  main.querySelector('#pf').onsubmit = async (e) => {
     e.preventDefault();
     const f = new FormData(e.target), on = (n) => [...main.querySelectorAll(`[data-tg="${n}"].on`)].map((b) => b.dataset.v);
     const weights = String(f.get('weights') || '').split(/[,;\s]+/).map((x) => +x.replace(',', '.')).filter((x) => x > 0 && x <= 100);
@@ -130,7 +133,13 @@ export function render(app, main, _params, route) {
       }
       for (const k of Object.keys(pp.plans)) if (k.slice(0, 10) >= app.today() && !pp.plans[k].status && !pp.plans[k].edited) delete pp.plans[k];
     }, { meta: true });
-    toast('Kaydedildi'); app.go(setup ? '#/' : '#/profil');
+    const tokEl = main.querySelector('#ghTokSetup'), tok = tokEl?.value.trim();
+    if (tok) {
+      const cfg = { repo: app.store.settings().gh.repo || 'ycndn/spor-yedek', token: tok };
+      try { await app.ghTest(cfg); app.store.setSetting('gh', { ...app.store.settings().gh, ...cfg, lastError: null, hash: null }); app.backup(true); toast('Kaydedildi · otomatik yedek açık ✓', 3500); }
+      catch (err) { toast('Profil kaydedildi; yedek bağlanamadı: ' + err.message, 6000); }
+    } else toast('Kaydedildi');
+    app.go(setup ? '#/' : '#/profil');
   };
 }
 

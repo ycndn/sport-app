@@ -40,7 +40,7 @@ export function render(app, main) {
     const restDay = !plan && !trainDay && !course;
     today = `<div class="card hero"><div class="row between"><span class="muted small">${esc(fmtDay(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>${course ? '<span class="tag">Boks kursu günü</span>' : ''}</div>
       <h1 style="margin:6px 0 2px">${restDay ? 'Dinlenme günü' : 'Bugünkü antrenman'}</h1>
-      <p class="muted">${restDay ? 'Dinlenmek de antrenmanın parçası. İstersen kısa ve hafif bir seans yapabilirsin.' : plan ? esc(planSummary(plan)) : `Hedef süre ${p.info.dailyMinutes} dk`}</p>
+      <p class="muted">${restDay ? 'Dinlenmek de antrenmanın parçası. İstersen kısa ve hafif bir seans yapabilirsin.' : plan ? esc(planSummary(plan)) : `Hedef: günde ${app.parts} × ${app.sessionMinutes} dk`}</p>
       ${plan ? `<div class="row" style="margin:6px 0">${modeTag(plan.mode)}</div>` : ''}
       <button class="btn big white" data-a="start" style="margin-top:12px">${restDay ? 'Hafif seans başlat' : '▶ Antrenmanı başlat'}</button>
       <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" data-a="checkin">${ck ? 'Durumu güncelle' : 'Günlük durum'}</button><a class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" href="#/antrenman">Planı düzenle</a><a class="btn sm ghost" style="color:#fff;border-color:rgb(255 255 255 / .5)" href="#/program">Yarın / hafta</a></div></div>`;

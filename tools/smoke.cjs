@@ -37,9 +37,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
   ok(/#\/antrenman\/\d{4}-\d{2}-\d{2}$/.test(p.url()) && await p.isVisible('a:has-text("Bugün")'), 'sonraki güne geçiş');
   await p.click('a:has-text("Sonraki gün")'); await p.click('a:has-text("‹ Önceki gün")'); await p.click('a:has-text("Bugün")'); await p.waitForTimeout(150);
   ok(p.url().endsWith('#/antrenman'), 'bugüne dönüş');
+  await go('#/antrenman'); await p.click('[data-a="settings"]'); await p.click('.modal [data-act="parts"][data-v="3"]'); await p.click('.modal [data-act="min"][data-v="10"]'); await p.click('.modal [data-act="all"]'); await p.click('.modal [data-act="save"]'); await p.waitForTimeout(250);
+  await p.click('a:has-text("Sonraki gün")'); await p.waitForTimeout(250);
+  ok((await p.locator('h2:has-text("seansı")').count()) === 3 && (await p.locator('.list li').count()) >= 9, 'program ayarı: yarın 3 seans ve hareketleri görünür');
+  await go('#/antrenman'); await p.click('[data-a="settings"]'); await p.click('.modal [data-act="parts"][data-v="1"]'); await p.click('.modal [data-act="min"][data-v="30"]'); await p.click('.modal [data-act="save"]'); await p.waitForTimeout(200);
   // Günlük durum → hafif gün
   await go('#/');
-  await p.click('[data-a="checkin"]'); await p.click('[data-name="fatigue"][data-v="5"]'); await p.click('[data-act="min"][data-v="5"]'); await p.click('[data-act="save"]'); await p.waitForTimeout(250);
+  await p.click('[data-a="checkin"]'); await p.click('[data-name="fatigue"][data-v="5"]'); await p.click('.modal [data-act="min"][data-v="5"]'); await p.click('.modal [data-act="save"]'); await p.waitForTimeout(250);
   d = await data(); const today = Object.keys(d.profiles.YC.plans)[0];
   ok(d.profiles.YC.plans[today].mode === 'light' || d.profiles.YC.plans[today].mode === 'course', 'check-in planı uyarladı (' + d.profiles.YC.plans[today].mode + ')');
   ok(d.profiles.YC.plans[today].minutes === 5, 'seçilen süre uygulandı');
@@ -59,8 +63,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
   await shot('04-ozet');
 
   // Yarıda bırakma ve devam
-  await go('#/antrenman'); await p.click('[data-a="min"][data-v="10"]'); await p.waitForTimeout(150);
-  if (await p.isVisible('.modal [data-act="yes"]')) await p.click('.modal [data-act="yes"]');
+  await go('#/antrenman'); await p.click('[data-a="regen"]'); await p.waitForTimeout(200);
   await go('#/run'); await p.click('[data-a="done"]'); await p.waitForTimeout(100);
   await p.click('[data-a="exit"]'); await p.click('[data-act="later"]'); await p.waitForTimeout(200);
   await p.reload(); await p.waitForTimeout(300);

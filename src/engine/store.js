@@ -17,7 +17,7 @@ export function freshProfile(id) {
   for (const [k, v] of Object.entries(d.equipment)) equipment[k] = { ...equipment[k], ...structuredClone(v) };
   return {
     id, name: d.name, setupDone: false, pin: null, metaUpdatedAt: now(),
-    info: { age: null, height: null, weight: null, sex: null, experience: d.experience, limitations: [...d.limitations], goals: [...d.goals], days: [...d.days], courseDays: [...d.courseDays], dailyMinutes: d.dailyMinutes, sessionsPerDay: 1, weeklySessions: d.weeklySessions, performance: { pushups: null, pullups: null, plankSec: null, notes: '' }, medicalNote: '' },
+    info: { age: null, height: null, weight: null, sex: null, experience: d.experience, limitations: [...d.limitations], goals: [...d.goals], days: [...d.days], courseDays: [...d.courseDays], dailyMinutes: d.dailyMinutes, sessionsPerDay: 1, sessionMinutes: d.dailyMinutes, weeklySessions: d.weeklySessions, performance: { pushups: null, pullups: null, plankSec: null, notes: '' }, medicalNote: '' },
     equipment,
     boxing: { currentLesson: id === 'YC' ? 13 : 0, consolidate: id === 'YC', course: null },
     sessions: [], checkins: {}, measurements: [], exState: {}, proposals: [], plans: {}, active: null,

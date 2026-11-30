@@ -16,7 +16,7 @@ function preview(app, date) {
   if (date === app.today()) return { course, train, plans: app.dayPlans(date) };
   if (stored.length) return { course, train, plans: stored };
   if (!train && !course) return { course, train, plans: [] };
-  const m = Math.max(5, Math.round((p.info.dailyMinutes || 20) / parts));
+  const m = app.sessionMinutes;
   return { course, train, draft: true, plans: Array.from({ length: parts }, (_, i) => planDay(p, { date, minutes: m, part: i + 1, parts })) };
 }
 
@@ -38,14 +38,14 @@ export function render(app, main) {
         ${plans.length ? plans.map((pl) => `<div style="margin-top:8px"><div class="row between small"><b>${pl.partName ? esc(pl.partName) + ' seansı' : 'Antrenman'}</b><span class="muted">~${fmtMin(pl.totalSec)}${x.draft ? ' · taslak' : ''}</span></div>
           <ul class="small" style="margin:4px 0 0;padding-left:18px">${pl.items.filter((it) => it.phase === 'main').map((it) => `<li>${esc(EXERCISE_BY_ID[it.exId].name)} <span class="muted">— ${esc(doseText(it))}</span></li>`).join('')}</ul></div>`).join('')
         : `<p class="muted small" style="margin-top:6px">${x.course ? 'Evde ek yük yok; kursa dinç git.' : 'Dinlenme günü: kaslar bu günlerde güçlenir. İstersen kısa bir mobilite rutini yapabilirsin.'}</p>`}
-        ${x.d >= today && (x.train || x.course) ? `<a class="btn sm" href="#/antrenman/${x.d}" style="margin-top:8px">Aç / düzenle</a>` : ''}</div>`;
+        ${x.d >= today ? `<a class="btn sm" href="#/antrenman/${x.d}" style="margin-top:8px">Günü aç</a>` : ''}</div>`;
     }).join('');
   } else {
     const ws = weekStart(today);
     const weeks = [0, 1, 2, 3].map((w) => {
       const ds = Array.from({ length: 7 }, (_, i) => addDays(ws, w * 7 + i));
       const tr = ds.filter((d) => (p.info.days || []).includes(weekday(d))).length, cr = p.id === 'YC' ? ds.filter((d) => (p.info.courseDays || []).includes(weekday(d))).length : 0;
-      return `<li><span class="grow">${w === 0 ? 'Bu hafta' : w + '. hafta sonra'} <span class="muted small">(${esc(fmtDay(ds[0], { day: 'numeric', month: 'short' }))})</span></span><span class="small">${tr} antrenman günü · ~${tr * (p.info.dailyMinutes || 20)} dk${cr ? ` · ${cr} kurs` : ''}</span></li>`;
+      return `<li><span class="grow">${w === 0 ? 'Bu hafta' : w + '. hafta sonra'} <span class="muted small">(${esc(fmtDay(ds[0], { day: 'numeric', month: 'short' }))})</span></span><span class="small">${tr} antrenman günü · ~${tr * app.sessionMinutes * app.parts} dk${cr ? ` · ${cr} kurs` : ''}</span></li>`;
     }).join('');
     const maps = ROADMAPS.filter((r) => r.for.includes(p.id)).map((r) => `<div class="card"><h3>${esc(r.title)}</h3><ol style="margin:8px 0 0;padding-left:20px">${r.steps.map((st) => {
       let est = '';

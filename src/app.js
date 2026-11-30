@@ -31,6 +31,7 @@ export const app = {
   render: () => render(),
   toast,
   get parts() { return Math.min(3, Math.max(1, app.p.info.sessionsPerDay || 1)); },
+  get sessionMinutes() { const I = app.p.info; return I.sessionMinutes || Math.max(5, Math.round((I.dailyMinutes || 20) / app.parts)); },
   plan(date = app.today(), part = 1) {
     const pl = app.p.plans[partKey(date, part)] || null;
     if (pl && (pl.v !== PLAN_V || (pl.parts || 1) !== app.parts) && !pl.edited && !pl.status && date >= app.today() && !app.p.active) return app.ensurePlan(date, { part, force: true });
@@ -42,7 +43,7 @@ export const app = {
     const cur = app.p.plans[partKey(date, part)] || null, parts = app.parts;
     if (cur && !force && ((cur.v === PLAN_V && (cur.parts || 1) === parts) || cur.edited || cur.status)) return cur;
     const p = app.p;
-    const m = minutes || (cur && (cur.parts || 1) === parts ? cur.minutes : null) || Math.max(5, Math.round((p.checkins[date]?.minutes || p.info.dailyMinutes || 20) / parts));
+    const m = minutes || (cur && (cur.parts || 1) === parts ? cur.minutes : null) || (p.checkins[date]?.minutes || app.sessionMinutes);
     return app.savePlan(planDay(p, { date, minutes: m, checkin: p.checkins[date] || null, part, parts }));
   },
   // Günün tüm seansları (parçaları)
@@ -56,11 +57,11 @@ export const app = {
 function openCheckin({ then } = {}) {
   const p = app.p, d = app.today(), c = p.checkins[d] || {};
   const regions = [...new Set([...(p.info.limitations || []), ...Object.keys(c.pain || {}), 'boyun', 'omuz', 'bel', 'diz'])];
-  const minutes = c.minutes || p.info.dailyMinutes || 20;
+  const minutes = c.minutes || app.sessionMinutes;
   const scale = (name, val, lo, hi, labels) => `<div class="chips" data-scale="${name}">${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).map((v) => `<button type="button" class="chip ${v === val ? 'on' : ''}" data-act="sc" data-name="${name}" data-v="${v}">${labels ? labels[v - lo] : v}</button>`).join('')}</div>`;
   const st = { energy: c.energy ?? 3, fatigue: c.fatigue ?? 2, soreness: c.soreness ?? 0, minutes };
   const m = modal(`<h2>Bugün nasılsın?</h2><p class="muted small">Plan bu yanıtlara göre ayarlanır. Teşhis değildir.</p>
-    <label class="f">Bugün ayırabileceğin toplam süre (dk)${app.parts > 1 ? ` — ${app.parts} seansa bölünür` : ''}</label>${scaleMinutes(minutes)}
+    <label class="f">Bugün ${app.parts > 1 ? 'seans başına ' : ''}ayırabileceğin süre (dk)</label>${scaleMinutes(minutes)}
     <label class="f">Enerji</label>${scale('energy', st.energy, 1, 5, ['Çok düşük', 'Düşük', 'Normal', 'İyi', 'Çok iyi'])}
     <label class="f">Yorgunluk</label>${scale('fatigue', st.fatigue, 1, 5, ['Yok', 'Az', 'Orta', 'Yüksek', 'Çok yüksek'])}
     <label class="f">Kas hassasiyeti</label>${scale('soreness', st.soreness, 0, 3, ['Yok', 'Hafif', 'Orta', 'Belirgin'])}
@@ -78,7 +79,7 @@ function openCheckin({ then } = {}) {
       const redFlags = [...sheet.querySelectorAll('[data-flag]:checked')].map((i) => i.dataset.flag);
       app.update((pp) => { pp.checkins[d] = { energy: st.energy, fatigue: st.fatigue, soreness: st.soreness, pain, redFlags, minutes: st.minutes, updatedAt: new Date().toISOString() }; });
       app.update((pp) => { pp.checkins[d].minutes = st.minutes; });
-      let plan; for (let k = 1; k <= app.parts; k++) { const cur = app.p.plans[partKey(d, k)]; const pl = app.ensurePlan(d, { part: k, minutes: Math.max(5, Math.round(st.minutes / app.parts)), force: !cur?.status && (!cur?.edited || cur.minutes !== Math.round(st.minutes / app.parts)) }); if (k === 1) plan = pl; }
+      let plan; for (let k = 1; k <= app.parts; k++) { const cur = app.p.plans[partKey(d, k)]; const pl = app.ensurePlan(d, { part: k, minutes: st.minutes, force: !cur?.status && (!cur?.edited || cur.minutes !== st.minutes) }); if (k === 1) plan = pl; }
       if (plan.mode === 'stop') toast('Bugün antrenman önerilmiyor — ayrıntı ana sayfada.'); else toast('Plan güncellendi');
       then ? then(plan) : render();
       return true;

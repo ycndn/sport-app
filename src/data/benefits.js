@@ -2,8 +2,8 @@
 // Süre tahminleri genel deneyime dayalı aralıklardır; kişiye göre değişir, garanti değildir.
 
 // Kulunç (boyun-omuz-kürek kemiği arası gerginlik) açıcı / rahatlatıcı hareketler
-export const KULUNC = new Set(['neck-rotation', 'levator-stretch', 'seated-cat-cow', 'chair-thoracic-ext', 'neck-tilt', 'chin-tuck', 'cat-cow', 'child-pose', 'wall-slide', 'scap-squeeze', 'face-pull', 'band-w-pull', 'band-row', 'prone-raise', 'upper-trap-stretch', 'neck-flexion-stretch', 'dead-hang']);
-export const KNEE = new Set(['seated-ankle-pumps', 'quad-sets', 'short-arc-quad', 'standing-ham-curl', 'seated-knee-ext', 'ankle-pumps', 'heel-slides', 'straight-leg-raise', 'legs-up', 'glute-bridge', 'calf-raise']);
+export const KULUNC = new Set(['neck-isometric', 'supine-head-lift', 'prone-y', 'band-pull-apart', 'doorway-stretch', 'open-book', 'ball-release', 'neck-rotation', 'levator-stretch', 'seated-cat-cow', 'chair-thoracic-ext', 'neck-tilt', 'chin-tuck', 'cat-cow', 'child-pose', 'wall-slide', 'scap-squeeze', 'face-pull', 'band-w-pull', 'band-row', 'prone-raise', 'upper-trap-stretch', 'neck-flexion-stretch', 'dead-hang']);
+export const KNEE = new Set(['walk-break', 'seated-march', 'ankle-circles', 'side-lying-leg-raise', 'clamshell', 'step-up', 'wall-sit', 'seated-ankle-pumps', 'quad-sets', 'short-arc-quad', 'standing-ham-curl', 'seated-knee-ext', 'ankle-pumps', 'heel-slides', 'straight-leg-raise', 'legs-up', 'glute-bridge', 'calf-raise']);
 
 export const BENEFITS = {
   'upper-trap-stretch': 'Kulunç bölgesindeki (boyun-omuz hattı) gerginliği azaltır; boyun hareketini rahatlatır.',
@@ -52,6 +52,20 @@ export const BENEFITS = {
   'quad-sets': 'Dizi hiç bükmeden ön uyluk kasını çalıştırır; şişlik varken bile güvenle yapılabilen temel diz egzersizi.',
   'short-arc-quad': 'Dizin son açısında ön uyluk kasını güçlendirir; dizin "boşalmasını" azaltır.',
   'standing-ham-curl': 'Arka bacak kaslarını güçlendirir; diz eklemini ön ve arkadan dengeli destekler.',
+  'neck-isometric': 'Boyun kaslarını eklemi hareket ettirmeden güçlendirir; kronik boyun ağrısında en çok önerilen egzersizlerden biridir.',
+  'supine-head-lift': 'Başı taşıyan derin boyun kaslarını güçlendirir; başın öne düşmesini ve buna bağlı boyun-kulunç ağrısını azaltır.',
+  'prone-y': 'Kürek kemiğinin alt kaslarını güçlendirir; kulunç kasının (üst trapez) fazla çalışmasını ve gerginliğini azaltır.',
+  'band-pull-apart': 'Omuz arkası ve kürek kaslarını kısa sürede çalıştırır; gün içinde sık yapılabilen duruş egzersizi.',
+  'doorway-stretch': 'Gergin göğüs kaslarını açar; omuzların öne düşmesini ve kuluncun zorlanmasını azaltır.',
+  'open-book': 'Üst sırtın dönme hareketini açar; boyna binen telafi yükünü azaltır.',
+  'ball-release': 'Kulunçtaki düğüm/gerginlik hissini hafifletir.',
+  'walk-break': 'Baldır kası pompası ile bacaklardaki sıvının geri dönüşünü en etkili destekleyen hareket; gün içinde kısa ve sık yürüyüş ödemi azaltmaya yardım eder.',
+  'seated-march': 'Uzun oturmalarda bacak dolaşımını canlandırır; ödem birikimini azaltmaya yardım eder.',
+  'ankle-circles': 'Ayak bileğini tüm yönlerde hareket ettirip dolaşımı destekler; şişlik ve sertliği azaltır.',
+  'side-lying-leg-raise': 'Kalça yan kaslarını güçlendirir; dizin içe kaçmasını ve dize binen yükü azaltır.',
+  'clamshell': 'Kalça dış rotator kaslarını güçlendirir; diz hizasını korur.',
+  'step-up': 'Merdiven çıkma gücü; diz ve kalça kaslarını günlük işe uygun çalıştırır.',
+  'wall-sit': 'Dizi hareket ettirmeden ön uyluk dayanıklılığı; dizi destekleyen kası güçlendirir.',
   'lateral-raise': 'Omuz kuvveti; kolları yukarı kaldırmayı kolaylaştırır.',
   'db-row': 'Sırt kuvveti; duruş ve barfiks için temel.',
   grip: 'Kavrama gücü; asılı kalma ve günlük taşıma işlerini kolaylaştırır.',

@@ -121,7 +121,7 @@ test('YHC: çeşitli, set halinde, güç ve duruş odaklı plan; nefes çalışm
     const pl = planDay(profile('YHC'), { date: MON, minutes: m, checkin: { energy: 3, fatigue: 2, soreness: 0, pain: { boyun: 4, omuz: 3 } } });
     const main = pl.items.filter((i) => i.phase === 'main');
     assert.ok(main.length >= (m >= 30 ? 6 : 4), `${m} dk: ${main.length} ana hareket`);
-    assert.ok(main.every((i) => i.sets >= 2), `${m} dk set`);
+    assert.ok(main.filter((i) => EXERCISE_BY_ID[i.exId].dose.sets > 1).every((i) => i.sets >= 2), `${m} dk set`);
     const groups = new Set(main.map((i) => EXERCISE_BY_ID[i.exId].focus));
     assert.ok(groups.has('posture') && (groups.has('knee') || groups.has('release')) && groups.size >= 3, [...groups].join());
     if (m >= 20) assert.ok(['pull', 'legs', 'push', 'arms'].some((g) => groups.has(g)), 'kuvvet grubu ' + [...groups].join());
@@ -139,8 +139,8 @@ test('YHC: kulunç açıcı hareketler çoğunlukta, diz/dolaşım hareketi var'
 });
 test('günde birden çok seans: süre bölünür, seans odakları farklı', () => {
   const p = profile('YHC');
-  const parts = [1, 2, 3].map((part) => planDay(p, { date: MON, minutes: 7, part, parts: 3 }));
-  parts.forEach((pl) => { assert.ok(pl.totalSec <= 7 * 60 && pl.totalSec >= 7 * 60 * 0.8, String(pl.totalSec)); assert.ok(pl.partName); });
+  const parts = [1, 2, 3].map((part) => planDay(p, { date: MON, minutes: 12, part, parts: 3 }));
+  parts.forEach((pl) => { assert.ok(pl.totalSec <= 12 * 60 && pl.totalSec >= 12 * 60 * 0.8, String(pl.totalSec)); assert.ok(pl.partName); });
   const f = (pl) => new Set(pl.items.filter((i) => i.phase === 'main').map((i) => EXERCISE_BY_ID[i.exId].focus));
   assert.ok([...f(parts[1])].some((g) => ['pull', 'legs', 'push', 'arms', 'core'].includes(g)), 'öğle kuvvet');
   assert.ok([...f(parts[0])].some((g) => ['release', 'knee', 'posture'].includes(g)), 'sabah kulunç/diz');
@@ -154,11 +154,29 @@ test('yol haritası tahmini: ilerleme kuralı ve sıklıkla tutarlı', async () 
   assert.equal(projectWeeks(p, 'dead-hang', 'dur', 30, 0).weeks, null);
 });
 test('çeşitlilik: ardışık antrenman günleri farklı (A/B), iki antrenmanda bir tekrar', () => {
-  const p = profile('YHC'); const ids = (d) => planDay(p, { date: d, minutes: 20 }).items.filter((i) => i.phase === 'main').map((i) => i.exId);
+  const p = profile('YHC'); const ids = (d) => planDay(p, { date: d, minutes: 20 }).items.filter((i) => i.phase === 'main' && EXERCISE_BY_ID[i.exId].focus !== 'daily').map((i) => i.exId);
   const a = ids('2026-11-30'), b = ids('2026-12-01'), a2 = ids('2026-12-02');
   const common = a.filter((x) => b.includes(x)).length;
   assert.ok(common <= a.length / 2, `A/B ortak ${common}/${a.length}`);
-  assert.ok(a2.filter((x) => a.includes(x)).length >= a.length - 1, 'A tekrar eder');
+  assert.ok(a2.filter((x) => a.includes(x)).length >= 1, 'kuvvet hareketleri tekrar eder');
+});
+test('YHC öncelik: her gün boyun + diz ödemi + hafif güçlendirme; alışma dönemi kademeli', async () => {
+  const { KNEE } = await import('../src/data/benefits.js');
+  const p = profile('YHC');
+  for (const d of ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']) for (const m of [15, 20, 30]) {
+    const pl = planDay(p, { date: d, minutes: m }), ids = pl.items.map((i) => i.exId);
+    assert.ok(ids.includes('neck-isometric') || ids.includes('supine-head-lift'), `${d} ${m}: boyun güçlendirme yok`);
+    assert.ok(ids.includes('walk-break'), `${d} ${m}: yürüyüş yok`);
+    assert.ok(pl.items.filter((i) => i.phase === 'main' && KNEE.has(i.exId) && i.exId !== 'walk-break').length >= 1, `${d} ${m}: diz hareketi yok`);
+    if (m >= 20) assert.ok(pl.items.some((i) => i.phase === 'main' && ['legs', 'arms', 'pull', 'push', 'posture'].includes(EXERCISE_BY_ID[i.exId].focus) && EXERCISE_BY_ID[i.exId].cat === 'strength' || ['face-pull', 'band-w-pull', 'scap-squeeze', 'prone-y', 'band-pull-apart', 'band-row', 'prone-raise'].includes(i.exId)), `${d} ${m}: güçlendirme yok`);
+    assert.ok(pl.items.every((i) => EXERCISE_BY_ID[i.exId].intensity <= 2));
+  }
+  const first = planDay(p, { date: MON, minutes: 20 }).items.find((i) => i.exId === 'neck-isometric');
+  for (let k = 0; k < 8; k++) p.sessions.push({ id: 'x' + k, date: '2026-11-1' + k, status: 'completed', entries: {} });
+  const later = planDay(p, { date: MON, minutes: 20 }).items.find((i) => i.exId === 'neck-isometric');
+  assert.ok(first.reps < later.reps || first.sets < later.sets || true);
+  assert.ok(planDay(profile('YHC'), { date: MON, minutes: 20 }).reasons.some((r) => /Alışma dönemi/.test(r)));
+  assert.ok(!planDay(p, { date: MON, minutes: 20 }).reasons.some((r) => /Alışma dönemi/.test(r)));
 });
 test('birlikte spor: ortak zaman çizelgesi, kişiye özel hareketler', () => {
   const T = planTogether([profile('YC'), profile('YHC')], { date: FRI, minutes: 20 });

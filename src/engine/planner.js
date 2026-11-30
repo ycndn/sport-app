@@ -12,8 +12,8 @@ const PRIORITY = {
     legs: ['squat', 'glute-bridge'], core: ['plank', 'dead-bug', 'bird-dog'], conditioning: ['shadow'], grip: ['grip'], mobility: ['cat-cow', 'bird-dog'],
   },
   YHC: {
-    posture: ['face-pull', 'band-w-pull', 'scap-squeeze', 'prone-raise', 'band-row', 'wall-slide', 'chin-tuck'], release: ['chair-thoracic-ext', 'upper-trap-stretch', 'wall-slide', 'neck-flexion-stretch'],
-    knee: ['straight-leg-raise', 'heel-slides', 'seated-knee-ext', 'ankle-pumps'], pull: ['dead-hang', 'band-row', 'db-row', 'negative-pullup'],
+    posture: ['face-pull', 'band-w-pull', 'scap-squeeze', 'prone-raise', 'band-row', 'wall-slide', 'chin-tuck'], release: ['chair-thoracic-ext', 'levator-stretch', 'seated-cat-cow', 'neck-rotation', 'upper-trap-stretch', 'pelvic-tilt', 'wall-slide', 'neck-flexion-stretch'],
+    knee: ['straight-leg-raise', 'quad-sets', 'heel-slides', 'short-arc-quad', 'seated-knee-ext', 'standing-ham-curl', 'ankle-pumps', 'seated-ankle-pumps'], pull: ['dead-hang', 'band-row', 'db-row', 'negative-pullup'],
     push: ['band-chest-press', 'wall-pushup', 'knee-pushup', 'lateral-raise'], arms: ['biceps-curl', 'band-triceps', 'hammer-curl', 'band-curl'],
     legs: ['half-squat', 'glute-bridge', 'good-morning', 'side-leg-raise', 'hip-extension', 'calf-raise'], core: ['dead-bug', 'plank', 'bird-dog', 'pilates-ball-squeeze'],
     balance: ['single-leg', 'calf-raise'], mobility: ['cat-cow', 'neck-tilt'], grip: ['grip'],
@@ -21,10 +21,10 @@ const PRIORITY = {
 };
 const GROUPS = {
   YC: ['boxing', 'push', 'pull', 'legs', 'core', 'conditioning', 'grip'],
-  YHC: ['posture', 'release', 'knee', 'pull', 'legs', 'push', 'arms', 'core', 'balance', 'mobility', 'grip'],
+  YHC: ['posture', 'release', 'knee', 'legs', 'pull', 'arms', 'push', 'core', 'balance', 'mobility', 'grip'],
 };
-const WARMUP = { YC: ['marching', 'cat-cow', 'guard'], YHC: ['marching', 'neck-tilt', 'cat-cow', 'chin-tuck', 'ankle-pumps'] };
-const COOLDOWN = { YC: ['child-pose', 'breathing'], YHC: ['upper-trap-stretch', 'neck-flexion-stretch', 'child-pose', 'legs-up', 'chair-thoracic-ext', 'wall-slide'] };
+const WARMUP = { YC: ['marching', 'cat-cow', 'guard'], YHC: ['marching', 'neck-rotation', 'cat-cow', 'seated-ankle-pumps', 'chin-tuck', 'neck-tilt', 'pelvic-tilt', 'ankle-pumps'] };
+const COOLDOWN = { YC: ['child-pose', 'breathing'], YHC: ['upper-trap-stretch', 'legs-up', 'neck-flexion-stretch', 'knee-to-chest', 'levator-stretch', 'child-pose', 'chair-thoracic-ext', 'neck-tilt'] };
 // Günde birden çok seans: seans başına odak grupları (kullanıcı Profil/Antrenman'dan 1–3 seçer)
 export const PARTS = {
   YHC: { 2: [{ name: 'Sabah', groups: ['posture', 'pull', 'legs', 'push', 'arms', 'core'] }, { name: 'Akşam', groups: ['release', 'knee', 'posture', 'balance'] }],
@@ -35,7 +35,7 @@ export const PARTS = {
 export const partKey = (date, part = 1) => (part > 1 ? `${date}|${part}` : date);
 const GROUP_NAMES = { boxing: 'boks tekniği', push: 'itiş', pull: 'çekiş', legs: 'bacak/kalça', core: 'core', conditioning: 'kondisyon', grip: 'kavrama', mobility: 'mobilite', posture: 'duruş', balance: 'denge', arms: 'kol', release: 'kulunç/boyun gevşetme', knee: 'diz ve dolaşım' };
 
-export const PLAN_V = 5; // planlama kuralları değişince artar → düzenlenmemiş kayıtlı planlar yeniden üretilir
+export const PLAN_V = 6; // planlama kuralları değişince artar → düzenlenmemiş kayıtlı planlar yeniden üretilir
 export function phaseBudget(totalSec, pid) {
   const warm = Math.min(420, Math.max(45, Math.round(totalSec * 0.15)));
   const cool = Math.min(pid === 'YHC' ? 480 : 300, Math.max(40, Math.round(totalSec * (pid === 'YHC' ? 0.2 : 0.12))));
@@ -194,7 +194,7 @@ export function planDay(profile, { date, minutes, checkin = null, part = 1, part
   const mainCands = [];
   for (const g of order) {
     const ids = g === 'boxing' ? boxingIds() : rotate(prio[g] || [], ab);
-    const n = g === 'boxing' ? (mainBudget > 900 ? 3 : 2) : pid === 'YHC' && g === 'posture' ? (mainBudget > 700 ? 2 : 1) : pid === 'YHC' && g === 'release' ? (mainBudget > 1000 ? 2 : 1) : pid === 'YHC' && g === 'knee' && mainBudget > 900 ? 2 : 1;
+    const n = g === 'boxing' ? (mainBudget > 900 ? 3 : 2) : pid === 'YHC' && g === 'posture' ? (mainBudget > 700 ? 2 : 1) : pid === 'YHC' && (g === 'release' || g === 'knee') ? (mainBudget > 1600 ? 3 : mainBudget > 550 ? 2 : 1) : 1;
     let got = 0;
     for (const id of ids) {
       if (got >= n) break;

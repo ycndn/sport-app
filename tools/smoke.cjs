@@ -33,6 +33,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
   await p.click('.anim-ctrl [data-a="play"]'); await p.click('.anim-ctrl [data-speed="0.5"]'); await p.click('.anim-ctrl [data-a="guides"]');
   ok(!(await p.isVisible('.anim-svg .trace')), 'animasyon kontrolleri (duraklat/hız/kılavuz) çalışır');
 
+  await go('#/antrenman'); await p.click('a:has-text("Sonraki gün")'); await p.waitForTimeout(200);
+  ok(/#\/antrenman\/\d{4}-\d{2}-\d{2}$/.test(p.url()) && await p.isVisible('a:has-text("Bugün")'), 'sonraki güne geçiş');
+  await p.click('a:has-text("Sonraki gün")'); await p.click('a:has-text("‹ Önceki gün")'); await p.click('a:has-text("Bugün")'); await p.waitForTimeout(150);
+  ok(p.url().endsWith('#/antrenman'), 'bugüne dönüş');
   // Günlük durum → hafif gün
   await go('#/');
   await p.click('[data-a="checkin"]'); await p.click('[data-name="fatigue"][data-v="5"]'); await p.click('[data-act="min"][data-v="5"]'); await p.click('[data-act="save"]'); await p.waitForTimeout(250);

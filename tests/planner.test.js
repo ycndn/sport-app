@@ -123,7 +123,8 @@ test('YHC: çeşitli, set halinde, güç ve duruş odaklı plan; nefes çalışm
     assert.ok(main.length >= (m >= 30 ? 6 : 4), `${m} dk: ${main.length} ana hareket`);
     assert.ok(main.every((i) => i.sets >= 2), `${m} dk set`);
     const groups = new Set(main.map((i) => EXERCISE_BY_ID[i.exId].focus));
-    assert.ok(groups.has('posture') && groups.has('legs') && groups.size >= 4, [...groups].join());
+    assert.ok(groups.has('posture') && (groups.has('knee') || groups.has('release')) && groups.size >= 3, [...groups].join());
+    if (m >= 20) assert.ok(['pull', 'legs', 'push', 'arms'].some((g) => groups.has(g)), 'kuvvet grubu ' + [...groups].join());
     assert.ok(!pl.items.some((i) => i.exId === 'breathing'));
   }
 });

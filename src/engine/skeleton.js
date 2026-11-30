@@ -71,6 +71,7 @@ export function solve(p, view = 'side') {
     J[d.j[2]] = add(s.end, dir(v.end ?? s.lower), B[d.L[2]]);
   });
   meta.spine = p.spine || 0;
+  meta.yaw = p.yaw || 0;
   meta.props = p.props || {};
   return { J, meta };
 }

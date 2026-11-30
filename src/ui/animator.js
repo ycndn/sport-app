@@ -29,6 +29,7 @@ function equipment(anim, J, meta) {
     else if (e.type === 'bar') s += `<g class="eq"><line x1="${e.at[0] - 40}" y1="${e.at[1] - 14}" x2="${e.at[0] - 40}" y2="${e.at[1]}"/><line x1="${e.at[0] + 40}" y1="${e.at[1] - 14}" x2="${e.at[0] + 40}" y2="${e.at[1]}"/><circle cx="${e.at[0]}" cy="${e.at[1]}" r="3.2"/></g>`;
     else if (e.type === 'band') s += `<path class="band" d="M${pt(typeof e.from === 'string' ? J[e.from] : e.from)} L${pt(J[e.to])}"/>`;
     else if (e.type === 'anchor') s += `<rect class="eq" x="${e.at[0] - 3}" y="${e.at[1] - 6}" width="6" height="12" rx="1"/>`;
+    else if (e.type === 'roll') s += `<circle class="eq" cx="${e.at[0]}" cy="${e.at[1]}" r="8" style="fill:var(--line)"/>`;
     else if (e.type === 'chair') s += `<g class="eq"><rect x="${e.x}" y="${e.y}" width="46" height="5" rx="2"/><line x1="${e.x + 3}" y1="${e.y}" x2="${e.x + 3}" y2="${FLOOR}"/><line x1="${e.x + 43}" y1="${e.y}" x2="${e.x + 43}" y2="${FLOOR}"/><line x1="${e.x + 2}" y1="${e.y - 58}" x2="${e.x + 2}" y2="${e.y}"/></g>`;
     else if (e.type === 'wall') s += `<rect class="wall" x="${e.x}" y="20" width="${W - e.x}" height="${FLOOR - 20}"/>`;
     else if (e.type === 'headball') {
@@ -47,7 +48,7 @@ export function frameMarkup(anim, t, opts = {}) {
   let s = '';
   if (!anim.noFloor) s += `<line class="floor" x1="0" y1="${FLOOR}" x2="${W}" y2="${FLOOR}"/>`;
   if (opts.trace !== false && opts.traces) for (const [k, d] of Object.entries(opts.traces)) s += `<path class="trace" d="${d}" marker-end="url(#arr)"/>`;
-  s += equipment({ equip: (anim.equip || []).filter((e) => e.type === 'wall' || e.type === 'bar' || e.type === 'anchor' || e.type === 'chair') }, J, meta);
+  s += equipment({ equip: (anim.equip || []).filter((e) => ['wall', 'bar', 'anchor', 'chair', 'roll'].includes(e.type)) }, J, meta);
   for (const h of anim.highlight || []) {
     if (h === 'trunk') s += `<path class="hl" d="${trunkPath(J, meta.spine)}"/>`;
     else if (h === 'hip') s += `<circle class="hlc" cx="${f(J.hip[0])}" cy="${f(J.hip[1])}" r="9"/>`;
@@ -60,14 +61,15 @@ export function frameMarkup(anim, t, opts = {}) {
   const hd = J.head, ha = meta.headAngle;
   s += `<circle class="head" cx="${f(hd[0])}" cy="${f(hd[1])}" r="${BONES.head}"/>`;
   if (front) {
-    const e1 = add(add(hd, dir(ha - 90), 4.5), dir(ha), 1.5), e2 = add(add(hd, dir(ha + 90), 4.5), dir(ha), 1.5);
+    const yw = meta.yaw * 6, e1 = add(add(hd, dir(ha - 90), 4.5 - yw), dir(ha), 1.5), e2 = add(add(hd, dir(ha + 90), 4.5 + yw), dir(ha), 1.5);
     s += `<circle class="eye" cx="${f(e1[0])}" cy="${f(e1[1])}" r="1.4"/><circle class="eye" cx="${f(e2[0])}" cy="${f(e2[1])}" r="1.4"/>`;
+    if (Math.abs(meta.yaw) > 0.15) { const n = add(add(hd, dir(ha + 90), meta.yaw * 10), dir(ha + 180), 2); s += `<circle class="eye" cx="${f(n[0])}" cy="${f(n[1])}" r="1.6"/>`; }
   } else {
     const nose = add(hd, dir(ha + 90), BONES.head), eye = add(add(hd, dir(ha + 90), 6), dir(ha), 2.5);
     s += `<circle class="eye" cx="${f(eye[0])}" cy="${f(eye[1])}" r="1.4"/>` + line(add(hd, dir(ha + 90), BONES.head - 3), add(nose, dir(ha + 120), 2), 'nose');
   }
   s += `<g class="near">${limb(J, 'N', 'bone')}</g>`;
-  s += equipment({ equip: (anim.equip || []).filter((e) => !['wall', 'bar', 'anchor', 'chair'].includes(e.type)) }, J, meta);
+  s += equipment({ equip: (anim.equip || []).filter((e) => !['wall', 'bar', 'anchor', 'chair', 'roll'].includes(e.type)) }, J, meta);
   for (const k of J ? Object.keys(J) : []) if (/^(el|kn|sh|hp|wr|an)[NF]$|^hip$|^neck$/.test(k) && !(k.endsWith('F') && !front)) s += `<circle class="jt" cx="${f(J[k][0])}" cy="${f(J[k][1])}" r="2.4"/>`;
   if (opts.angles !== false) for (const a of anim.angles || []) {
     const v = Math.round(jointAngle(J, a)), p = J[a === 'hip' ? 'hip' : a];

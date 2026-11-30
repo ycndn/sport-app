@@ -1,6 +1,6 @@
 // Antrenman planı: süre seçimi, gerekçeler, manuel düzenleme (değiştir/taşı/atla/sırala), başlatma.
 import { esc, modal, confirmBox } from '../dom.js';
-import { fmtDay, fmtDur, addDays } from '../../engine/dates.js';
+import { fmtDay, fmtDur, addDays, weekday } from '../../engine/dates.js';
 import { planDay, alternativesFor, replaceItem, removeItem, moveItem, setItemSets, partKey } from '../../engine/planner.js';
 import { BENEFITS } from '../../data/benefits.js';
 import { EXERCISE_BY_ID } from '../../data/exercises.js';
@@ -10,8 +10,9 @@ import { doseText, thumb, PHASE, modeTag, planSummary } from '../fmt.js';
 export function render(app, main, params) {
   const p = app.p, date = /^\d{4}-\d{2}-\d{2}$/.test(params[0] || '') ? params[0] : app.today();
   const isToday = date === app.today(), parts = app.parts, part = Math.min(parts, Math.max(1, +params[1] || 1));
+  const offDay = !(p.info.days || []).includes(weekday(date)) && !(p.id === 'YC' && (p.info.courseDays || []).includes(weekday(date)));
   let plan = app.plan(date, part);
-  if (!plan && (date >= app.today())) plan = app.ensurePlan(date, { part });
+  if (!plan && date >= app.today() && !offDay) plan = app.ensurePlan(date, { part });
   const key = partKey(date, part);
   const ck = p.checkins[date];
   const save = (pl) => { app.savePlan(pl); app.render(); };
@@ -24,6 +25,7 @@ export function render(app, main, params) {
   }).join('');
 
   main.innerHTML = `
+  <div class="row between" style="margin-bottom:6px"><a class="btn sm" href="#/antrenman/${addDays(date, -1)}" aria-label="Önceki gün">‹ Önceki gün</a>${isToday ? '' : '<a class="btn sm" href="#/antrenman">Bugün</a>'}<a class="btn sm primary" href="#/antrenman/${addDays(date, 1)}" aria-label="Sonraki gün">Sonraki gün ›</a></div>
   <div class="row between"><div><h1 style="font-size:1.3rem">${esc(fmtDay(date, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>${plan ? `<p class="muted small">${esc(planSummary(plan))}</p>` : ''}</div>${plan ? modeTag(plan.mode) : ''}</div>
   ${plan?.status === 'skipped' ? `<div class="note">Bu gün dinlenme olarak işaretlendi. Kaçırılan antrenman sonraki günlere yük olarak eklenmez.</div>` : ''}
   <div class="card"><div class="row between"><h3>Günde kaç seans?</h3><div class="seg">${[1, 2, 3].map((n) => `<button data-a="parts" data-v="${n}" class="${parts === n ? 'on' : ''}">${n}</button>`).join('')}</div></div>
@@ -32,7 +34,7 @@ export function render(app, main, params) {
     <div class="chips" style="margin-top:8px">${DURATIONS.map((m) => `<button class="chip ${plan?.minutes === m ? 'on' : ''}" data-a="min" data-v="${m}">${m} dk</button>`).join('')}
     <input type="number" inputmode="numeric" min="3" max="180" placeholder="Özel" id="cmin" style="width:90px;min-height:38px" value="${plan && !DURATIONS.includes(plan.minutes) ? plan.minutes : ''}" aria-label="Özel süre"><button class="chip" data-a="cmin">Uygula</button></div>
     ${isToday ? `<div class="row between" style="margin-top:12px"><span class="small muted">${ck ? `Enerji ${ck.energy}/5 · Yorgunluk ${ck.fatigue}/5${Object.keys(ck.pain || {}).length ? ' · ağrı kaydı var' : ''}` : 'Günlük durum girilmedi'}</span><button class="btn sm" data-a="checkin">${ck ? 'Güncelle' : 'Durum gir'}</button></div>` : ''}</div>
-  ${!plan ? `<div class="card"><p class="muted">Bu gün için kayıtlı plan yok.</p><button class="btn" data-a="create">Plan oluştur</button></div>` : plan.mode === 'stop' ? `<div class="card" style="border-color:var(--bad)"><h2>Antrenman önerilmiyor</h2><p>${esc(plan.reasons[0])}</p></div>` : `
+  ${!plan ? `<div class="card">${offDay ? '<h2>Dinlenme günü</h2><p class="muted">Kaslar dinlenme günlerinde güçlenir. İstersen yine de bir plan oluşturabilirsin.</p>' : '<p class="muted">Bu gün için kayıtlı plan yok.</p>'}${date >= app.today() ? '<button class="btn" data-a="create">Plan oluştur</button>' : ''}</div>` : plan.mode === 'stop' ? `<div class="card" style="border-color:var(--bad)"><h2>Antrenman önerilmiyor</h2><p>${esc(plan.reasons[0])}</p></div>` : `
   ${plan.reasons.length ? `<details class="card flat"><summary>Neden bu plan?</summary><ul class="small" style="margin:8px 0 0;padding-left:18px">${plan.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></details>` : ''}
   ${['warmup', 'main', 'cooldown'].map((ph) => plan.items.some((i) => i.phase === ph) ? `<div class="card"><h3>${PHASE[ph]}</h3><ul class="list">${items(ph)}</ul></div>` : '').join('')}
   ${isToday && plan.status !== 'skipped' ? `<button class="btn big primary" data-a="start">▶ Başlat</button>` : ''}

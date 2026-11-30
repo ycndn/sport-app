@@ -2,8 +2,8 @@
 // Süre tahminleri genel deneyime dayalı aralıklardır; kişiye göre değişir, garanti değildir.
 
 // Kulunç (boyun-omuz-kürek kemiği arası gerginlik) açıcı / rahatlatıcı hareketler
-export const KULUNC = new Set(['chair-thoracic-ext', 'neck-tilt', 'chin-tuck', 'cat-cow', 'child-pose', 'wall-slide', 'scap-squeeze', 'face-pull', 'band-w-pull', 'band-row', 'prone-raise', 'upper-trap-stretch', 'neck-flexion-stretch', 'dead-hang']);
-export const KNEE = new Set(['seated-knee-ext', 'ankle-pumps', 'heel-slides', 'straight-leg-raise', 'legs-up', 'glute-bridge', 'calf-raise']);
+export const KULUNC = new Set(['neck-rotation', 'levator-stretch', 'seated-cat-cow', 'chair-thoracic-ext', 'neck-tilt', 'chin-tuck', 'cat-cow', 'child-pose', 'wall-slide', 'scap-squeeze', 'face-pull', 'band-w-pull', 'band-row', 'prone-raise', 'upper-trap-stretch', 'neck-flexion-stretch', 'dead-hang']);
+export const KNEE = new Set(['seated-ankle-pumps', 'quad-sets', 'short-arc-quad', 'standing-ham-curl', 'seated-knee-ext', 'ankle-pumps', 'heel-slides', 'straight-leg-raise', 'legs-up', 'glute-bridge', 'calf-raise']);
 
 export const BENEFITS = {
   'upper-trap-stretch': 'Kulunç bölgesindeki (boyun-omuz hattı) gerginliği azaltır; boyun hareketini rahatlatır.',
@@ -43,6 +43,15 @@ export const BENEFITS = {
   'hammer-curl': 'Kol ve ön kol gücü; kavrama ve taşıma işlerini kolaylaştırır.',
   'band-triceps': 'Kol arkası gücü; itme ve kalkarken destek alma hareketlerini kolaylaştırır.',
   'hip-extension': 'Kalça kaslarını güçlendirir; yürüyüşü ve beli destekler.',
+  'neck-rotation': 'Boynun dönme açıklığını korur; omuz üzerinden bakmayı, araba kullanmayı kolaylaştırır ve sertliği azaltır.',
+  'levator-stretch': 'Kürek kemiğinin üst köşesinden boyna uzanan, kulunçta en sık gerilen kası esnetir.',
+  'seated-cat-cow': 'Masa başında bile yapılabilen sırt ve boyun gevşetmesi; uzun oturmanın sertliğini azaltır.',
+  'knee-to-chest': 'Bel ve sırt kaslarını gevşetir; sabah ve akşam bel sertliğini azaltır.',
+  'pelvic-tilt': 'Derin karın kaslarını uyandırır, beli rahatlatır; sırt ağrısında güvenli başlangıç.',
+  'seated-ankle-pumps': 'Uzun oturmalarda bacaklardaki sıvı birikmesini azaltmaya yardım eder; gün içinde sık tekrarlanabilir.',
+  'quad-sets': 'Dizi hiç bükmeden ön uyluk kasını çalıştırır; şişlik varken bile güvenle yapılabilen temel diz egzersizi.',
+  'short-arc-quad': 'Dizin son açısında ön uyluk kasını güçlendirir; dizin "boşalmasını" azaltır.',
+  'standing-ham-curl': 'Arka bacak kaslarını güçlendirir; diz eklemini ön ve arkadan dengeli destekler.',
   'lateral-raise': 'Omuz kuvveti; kolları yukarı kaldırmayı kolaylaştırır.',
   'db-row': 'Sırt kuvveti; duruş ve barfiks için temel.',
   grip: 'Kavrama gücü; asılı kalma ve günlük taşıma işlerini kolaylaştırır.',

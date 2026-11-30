@@ -24,7 +24,7 @@ export function freshProfile(id) {
   };
 }
 export function freshData() {
-  return { schema: SCHEMA, app: APP, createdAt: now(), settings: { theme: 'auto', sound: true, vibrate: true, voice: true, owner: null, active: null, reminderTime: '19:00', lastBackupAt: null, gh: { repo: '', token: '', lastAt: null, lastError: null, hash: null } }, profiles: Object.fromEntries(PROFILE_IDS.map((id) => [id, freshProfile(id)])) };
+  return { schema: SCHEMA, app: APP, createdAt: now(), settings: { theme: 'auto', sound: true, vibrate: true, voice: true, owner: null, active: null, reminderTime: '19:00', lastBackupAt: null, gh: { repo: '', token: '', lastAt: null, lastError: null, hash: null, expires: null } }, profiles: Object.fromEntries(PROFILE_IDS.map((id) => [id, freshProfile(id)])) };
 }
 
 function validate(d) {

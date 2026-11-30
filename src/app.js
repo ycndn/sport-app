@@ -183,7 +183,7 @@ export function ghRestoreDialog() {
       }
       if (act === 'pick') {
         const text = await ghRestore(cfg, b.dataset.f);
-        store.setSetting('gh', { ...store.settings().gh, ...cfg, lastError: null });
+        store.setSetting('gh', { ...store.settings().gh, ...cfg, lastError: null, expires: store.settings().gh.expires || DEFAULT_TOKEN_EXPIRY });
         return restoreFrom(text);
       }
     } catch (err) { toast(err.message, 4500); }
@@ -205,6 +205,15 @@ app.backup = async (force = false) => {
   finally { bkBusy = false; }
 };
 app.ghTest = ghTest; app.ghRestoreDialog = ghRestoreDialog;
+export const DEFAULT_TOKEN_EXPIRY = '2027-11-30';
+// Anahtarı test eder ve kaydeder; bitiş tarihi GitHub'dan okunamazsa verilen/varsayılan tarih kullanılır
+app.ghConnect = async (token, expires) => {
+  const cfg = { repo: store.settings().gh.repo || 'ycndn/spor-yedek', token };
+  const r = await ghTest(cfg);
+  store.setSetting('gh', { ...store.settings().gh, ...cfg, lastError: null, hash: null, expires: r.expires || expires || DEFAULT_TOKEN_EXPIRY });
+  return app.backup(true);
+};
+app.tokenDaysLeft = () => { const e = store.settings().gh?.expires; return e ? Math.ceil((Date.parse(e + 'T23:59:59') - Date.now()) / 86400000) : null; };
 app.backupFile = async () => { const r = await saveFile(`spor-yedek-${app.today()}.json`, store.exportAll()); if (r !== 'cancel') store.setSetting('lastBackupAt', new Date().toISOString()); return r; };
 let lastProfilesHash = null;
 store.onChange(() => {

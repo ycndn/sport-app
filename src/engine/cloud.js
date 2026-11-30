@@ -19,7 +19,10 @@ export async function ghTest({ repo, token }) {
   const j = await r.json();
   if (!j.private) throw new Error('Bu depo herkese açık. Sağlık verileri için GİZLİ (private) bir depo kullan.');
   if (j.permissions && !j.permissions.push) throw new Error('Anahtarın bu depoya yazma izni yok');
-  return { name: j.full_name, private: true };
+  // GitHub, fine-grained anahtarların bitiş tarihini başlıkta bildirir (tarayıcı izin verirse okunur)
+  const exp = r.headers?.get?.('github-authentication-token-expiration');
+  const d = exp ? new Date(exp.replace(' UTC', 'Z').replace(' ', 'T')) : null;
+  return { name: j.full_name, private: true, expires: d && !isNaN(d) ? d.toISOString().slice(0, 10) : null };
 }
 
 export async function ghBackup({ repo, token }, path, text) {

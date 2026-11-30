@@ -49,9 +49,11 @@ export function render(app, main) {
   main.innerHTML = `
   ${app.update_?.available ? `<div class="card" style="border-color:var(--accent)"><div class="row between"><div><b>Yeni sürüm hazır</b><div class="muted small">Verilerin korunur, kaldığın yerden devam edersin.</div></div><button class="btn sm primary" data-a="upd">Güncelle</button></div></div>` : ''}
   ${(() => { const s = app.store.settings(), gh = s.gh || {}, has = Object.values(app.store.data.profiles).some((x) => x.sessions.length || x.measurements.length);
+    const left = app.tokenDaysLeft?.();
+    if (gh.token && left != null && left <= 30) return `<div class="card" style="border-color:var(--${left <= 0 ? 'bad' : 'warn'})"><b>${left <= 0 ? 'Yedek anahtarının süresi doldu' : `Yedek anahtarının süresi ${left} gün içinde doluyor`}</b><p class="small muted">Otomatik yedeğin durmaması için GitHub'da anahtarı yenile (Settings → Developer settings → Fine-grained tokens → Regenerate) ve yenisini yapıştır.</p><div class="row"><input type="password" id="ghTokHome" placeholder="yeni github_pat_…" class="grow"><button class="btn primary" data-a="ghConnect">Kaydet</button></div><label class="f">Yeni geçerlilik tarihi</label><input type="date" id="ghExpHome"></div>`;
     if (gh.token && gh.lastError) return `<div class="card" style="border-color:var(--bad)"><b>GitHub yedeği başarısız</b><p class="small muted">${esc(gh.lastError)}</p><a class="btn sm" href="#/profil">Ayarları aç</a></div>`;
     if (!gh.token && !s.ghDismissed) return `<div class="card" style="border-color:var(--accent)"><b>Otomatik yedeği aç</b><p class="small muted">GitHub anahtarını bir kez yapıştır; verilerin gizli <code>spor-yedek</code> deposuna otomatik yedeklenir.</p>
-      <div class="row"><input type="password" id="ghTokHome" placeholder="github_pat_…" autocomplete="off" class="grow"><button class="btn primary" data-a="ghConnect">Bağlan</button></div>
+      <div class="row"><input type="password" id="ghTokHome" placeholder="github_pat_…" autocomplete="off" class="grow"><button class="btn primary" data-a="ghConnect">Bağlan</button></div><label class="f">Anahtarın geçerlilik tarihi</label><input type="date" id="ghExpHome" value="2027-11-30">
       <div class="row between" style="margin-top:6px"><details><summary class="small">Anahtar nasıl alınır?</summary><ol class="small" style="padding-left:18px"><li>github.com/new → ad <code>spor-yedek</code> → <b>Private</b> → oluştur.</li><li>github.com/settings/personal-access-tokens/new → Only select repositories: <code>spor-yedek</code> → Contents: <b>Read and write</b> → oluştur, kopyala.</li></ol></details><button class="btn sm ghost" data-a="ghLater">Sonra</button></div></div>`;
     if (gh.token || !has) return '';
     const last = s.lastBackupAt ? Math.floor((Date.now() - Date.parse(s.lastBackupAt)) / 86400000) : null;
@@ -92,9 +94,8 @@ export function render(app, main) {
     if (a === 'ghLater') { app.store.setSetting('ghDismissed', true); return app.render(); }
     if (a === 'ghConnect') {
       const tok = main.querySelector('#ghTokHome').value.trim(); if (!tok) return app.toast('Anahtarı yapıştır');
-      const cfg = { repo: app.store.settings().gh.repo || 'ycndn/spor-yedek', token: tok };
       b.disabled = true; b.textContent = 'Bağlanıyor…';
-      try { await app.ghTest(cfg); app.store.setSetting('gh', { ...app.store.settings().gh, ...cfg, lastError: null, hash: null }); const r = await app.backup(true); app.toast(r ? 'Otomatik yedek açık ✓ İlk yedek alındı' : 'Bağlandı; ilk yedek sonra denenecek', 4000); }
+      try { const r = await app.ghConnect(tok, main.querySelector('#ghExpHome')?.value); app.toast(r ? 'Otomatik yedek açık ✓ İlk yedek alındı' : 'Bağlandı; ilk yedek sonra denenecek', 4000); }
       catch (err) { app.toast(err.message, 6000); }
       return app.render();
     }

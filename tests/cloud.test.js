@@ -45,3 +45,7 @@ test('GitHub yedeği: yedekle (Türkçe karakter), üzerine yaz (sha), listele v
   const fresh = mkStore().store; fresh.importText(text);
   assert.equal(fresh.profile('YHC').measurements[0].not, 'şişlik ğüç'); assert.equal(fresh.profile('YHC').info.age, 50);
 });
+test('anahtar bitiş tarihi GitHub başlığından okunur', async () => {
+  globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: (h) => (h === 'github-authentication-token-expiration' ? '2027-11-30 12:00:00 UTC' : null) }, json: async () => ({ full_name: 'me/y', private: true, permissions: { push: true } }) });
+  assert.equal((await ghTest({ repo: 'me/y', token: 't' })).expires, '2027-11-30');
+});

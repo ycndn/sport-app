@@ -13,6 +13,7 @@ export function render(app, main, _params, route) {
   <form id="pf">
   ${setup && !app.store.settings().gh.token ? `<div class="card" style="border-color:var(--accent)"><h2>Otomatik yedek (önerilir)</h2><p class="muted small">GitHub anahtarını (token) bir kez yapıştır; verilerin gizli <code>spor-yedek</code> deponda otomatik yedeklenir. Boş bırakabilirsin.</p>
     <input type="password" id="ghTokSetup" placeholder="github_pat_…" autocomplete="off" value="${esc(app.store.settings().gh.token || '')}">
+    <label class="f">Anahtarın geçerlilik tarihi</label><input type="date" id="ghExpSetup" value="${app.store.settings().gh.expires || '2027-11-30'}">
     <details style="margin-top:6px"><summary class="small">Anahtar nasıl alınır?</summary><ol class="small" style="padding-left:18px"><li>github.com/new → ad <code>spor-yedek</code> → <b>Private</b> → oluştur.</li><li>github.com/settings/personal-access-tokens/new → Only select repositories: <code>spor-yedek</code> → Contents: <b>Read and write</b> → oluştur, kopyala.</li></ol></details></div>` : ''}
   <div class="card"><h2>${setup ? 'Başlangıç değerlendirmesi' : 'Kişisel bilgiler'}</h2>${setup ? '<p class="muted small">Planlar bu bilgilere göre oluşur. Her şeyi sonradan değiştirebilirsin.</p>' : ''}
     <div class="grid2"><div><label class="f">Görünen ad</label><input type="text" name="name" value="${esc(p.name)}" maxlength="20"></div><div><label class="f">Yaş</label><input type="number" name="age" min="10" max="100" value="${I.age ?? ''}"></div>
@@ -50,6 +51,8 @@ export function render(app, main, _params, route) {
     <p class="muted small">Veriler değiştikçe (en sık 15 dk'da bir) ve her antrenman sonunda <b>gizli</b> GitHub deponuza yedeklenir; eski sürümler Git geçmişinde kalır. Tarayıcı verisi silinirse açılış ekranından geri yüklenir.</p>
     <label class="f">Gizli yedek deposu</label><input type="text" id="ghRepo" value="${esc(app.store.settings().gh.repo || 'ycndn/spor-yedek')}" autocapitalize="off" spellcheck="false">
     <label class="f">Anahtar (fine-grained token)</label><input type="password" id="ghTok" value="${esc(app.store.settings().gh.token || '')}" autocomplete="off" placeholder="github_pat_…">
+    <label class="f">Anahtarın geçerlilik tarihi</label><input type="date" id="ghExp" value="${app.store.settings().gh.expires || '2027-11-30'}">
+    ${app.store.settings().gh.token && app.tokenDaysLeft() != null ? `<p class="small ${app.tokenDaysLeft() <= 30 ? 'bad' : 'muted'}">Anahtar ${esc(new Date(app.store.settings().gh.expires + 'T12:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }))} tarihine kadar geçerli (${Math.max(0, app.tokenDaysLeft())} gün kaldı).</p>` : ''}
     <div class="row wrap" style="margin-top:10px"><button class="btn primary" data-a="ghSave">Bağlan ve yedekle</button>${app.store.settings().gh.token ? '<button class="btn" data-a="ghNow">Şimdi yedekle</button><button class="btn" data-a="ghRestore">GitHub\'dan geri yükle</button><button class="btn danger" data-a="ghOff">Bağlantıyı kaldır</button>' : ''}</div>
     <p class="small" style="margin-top:8px">${app.store.settings().gh.lastError ? `<span class="bad">Son deneme başarısız: ${esc(app.store.settings().gh.lastError)}</span>` : app.store.settings().gh.lastAt ? `<span class="ok">Son yedek: ${esc(new Date(app.store.settings().gh.lastAt).toLocaleString('tr-TR'))}</span>` : '<span class="muted">Henüz bağlı değil.</span>'}</p>
     <details style="margin-top:6px"><summary class="small">Nasıl kurulur? (bir kez, 3 dk)</summary><ol class="small" style="padding-left:18px">
@@ -70,8 +73,7 @@ export function render(app, main, _params, route) {
     if (a === 'all') await app.backupFile();
     if (a === 'ghSave' || a === 'ghNow') {
       const cfg = { repo: main.querySelector('#ghRepo').value.trim(), token: main.querySelector('#ghTok').value.trim() };
-      try { if (a === 'ghSave') { await app.ghTest(cfg); app.store.setSetting('gh', { ...app.store.settings().gh, ...cfg, lastError: null, hash: null }); }
-        toast('Yedekleniyor…'); const r = await app.backup(true); toast(r ? 'Yedeklendi ✓' : 'Yedeklenemedi: ' + (app.store.settings().gh.lastError || 'bağlantı yok'), 4000); }
+      try { let r; if (a === 'ghSave') { app.store.setSetting('gh', { ...app.store.settings().gh, repo: cfg.repo }); toast('Bağlanıyor…'); r = await app.ghConnect(cfg.token, main.querySelector('#ghExp').value); } else { toast('Yedekleniyor…'); r = await app.backup(true); } toast(r ? 'Yedeklendi ✓' : 'Yedeklenemedi: ' + (app.store.settings().gh.lastError || 'bağlantı yok'), 4000); }
       catch (err) { toast(err.message, 5000); }
       return app.render();
     }
@@ -101,6 +103,7 @@ export function render(app, main, _params, route) {
     }
   };
   main.onchange = (e) => {
+    if (e.target.id === 'ghExp' && app.store.settings().gh.token) { app.store.setSetting('gh', { ...app.store.settings().gh, expires: e.target.value || null }); toast('Geçerlilik tarihi kaydedildi'); return app.render(); }
     const s = e.target.dataset.set; if (s) { app.store.setSetting(s, e.target.checked); return; }
     if (e.target.id === 'lesson') { app.update((pp) => { pp.boxing.currentLesson = +e.target.value; }, { meta: true }); toast('Ders güncellendi'); }
     if (e.target.id === 'cons') { app.update((pp) => { pp.boxing.consolidate = e.target.checked; }, { meta: true }); toast(e.target.checked ? 'Pekiştirme modu açık' : 'Pekiştirme modu kapalı'); }
@@ -135,8 +138,7 @@ export function render(app, main, _params, route) {
     }, { meta: true });
     const tokEl = main.querySelector('#ghTokSetup'), tok = tokEl?.value.trim();
     if (tok) {
-      const cfg = { repo: app.store.settings().gh.repo || 'ycndn/spor-yedek', token: tok };
-      try { await app.ghTest(cfg); app.store.setSetting('gh', { ...app.store.settings().gh, ...cfg, lastError: null, hash: null }); app.backup(true); toast('Kaydedildi · otomatik yedek açık ✓', 3500); }
+      try { await app.ghConnect(tok, main.querySelector('#ghExpSetup')?.value); toast('Kaydedildi · otomatik yedek açık ✓', 3500); }
       catch (err) { toast('Profil kaydedildi; yedek bağlanamadı: ' + err.message, 6000); }
     } else toast('Kaydedildi');
     app.go(setup ? '#/' : '#/profil');

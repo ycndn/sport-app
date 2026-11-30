@@ -2,6 +2,7 @@
 import { createStore } from './engine/store.js';
 import { planDay, PLAN_V, partKey } from './engine/planner.js';
 import * as Program from './ui/views/program.js';
+import { checkUpdate } from './update.js';
 import { dayKey, weekday } from './engine/dates.js';
 import { esc, modal, toast, icon, $ } from './ui/dom.js';
 import { REGIONS, RED_FLAGS, DURATIONS } from './data/constants.js';
@@ -154,4 +155,6 @@ window.addEventListener('hashchange', render);
 store.onChange(() => applyTheme());
 if (store.settings().owner && !store.profile(store.settings().owner).pin) unlocked.add(store.settings().owner);
 render();
+// Açılışta sessizce yeni sürüm kontrolü; varsa ana sayfada uyarı gösterilir
+checkUpdate().then((u) => { app.update_ = u; if (u.available && (location.hash === '' || location.hash === '#/')) render(); }).catch(() => {});
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

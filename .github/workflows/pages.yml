@@ -19,7 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v5
-      - run: mkdir _site && cp -r index.html manifest.webmanifest sw.js css src icons _site/
+      - run: |
+          mkdir _site && cp -r index.html manifest.webmanifest sw.js css src icons _site/
+          B=${GITHUB_SHA::7}
+          echo "export const BUILD = '$B';" > _site/src/version.js
+          echo "{\"build\":\"$B\",\"date\":\"$(date -u +%FT%TZ)\"}" > _site/version.json
       - uses: actions/upload-pages-artifact@v4
         with: { path: _site }
       - id: d

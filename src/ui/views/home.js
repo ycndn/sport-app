@@ -6,6 +6,7 @@ import { completion, finishSession } from '../../engine/session.js';
 import { EXERCISE_BY_ID } from '../../data/exercises.js';
 import { modeTag, planSummary, fmtMin } from '../fmt.js';
 import { COURSE } from '../../data/boxing.js';
+import { BUILD, checkUpdate, applyUpdate } from '../../update.js';
 
 export function render(app, main) {
   const p = app.p, d = app.today();
@@ -46,6 +47,7 @@ export function render(app, main) {
   }
 
   main.innerHTML = `
+  ${app.update_?.available ? `<div class="card" style="border-color:var(--accent)"><div class="row between"><div><b>Yeni sürüm hazır</b><div class="muted small">Verilerin korunur, kaldığın yerden devam edersin.</div></div><button class="btn sm primary" data-a="upd">Güncelle</button></div></div>` : ''}
   ${act ? `<div class="card" style="border-color:var(--warn)"><h3>Yarım kalan antrenman</h3><p class="muted small">${esc(fmtDay(act.session.date))} · %${Math.round(completion(act.session) * 100)} tamamlandı</p>
     <div class="row"><a class="btn primary grow" href="#/run">Devam et</a><button class="btn grow" data-a="finishActive">Kaydet ve bitir</button></div></div>` : ''}
   ${today}
@@ -62,10 +64,21 @@ export function render(app, main) {
   <div class="card"><div class="row between"><h2>Son ölçüm</h2><a class="small" href="#/gelisim">Ekle</a></div>
     ${lastM ? `<div class="grid3" style="margin-top:10px">${lastM.weight != null ? `<div class="stat"><b>${lastM.weight}</b><span>kg</span></div>` : ''}${lastM.fat != null ? `<div class="stat"><b>%${lastM.fat}</b><span>yağ (tahmini)</span></div>` : ''}${lastM.muscle != null ? `<div class="stat"><b>%${lastM.muscle}</b><span>kas (tahmini)</span></div>` : ''}</div><p class="muted small">${esc(fmtDay(lastM.date))}</p>` : '<p class="muted small">Henüz ölçüm yok.</p>'}</div>
   ${prs.length ? `<div class="card"><h2>Kişisel rekorlar</h2><ul class="list" style="margin-top:6px">${prs.map((r) => `<li><span class="grow">${esc(EXERCISE_BY_ID[r.exId].name)}</span><b class="num">${r.reps ? r.reps + ' tekrar' : r.dur + ' sn'}${r.weight ? ' · ' + r.weight + ' kg' : ''}</b></li>`).join('')}</ul></div>` : ''}
+  <div class="card flat"><div class="row between"><span class="small muted">Uygulama sürümü: <b class="num">${esc(BUILD)}</b></span><button class="btn sm" data-a="upd">En güncel sürüme geç</button></div></div>
   ${p.id === 'YHC' ? `<div class="note small">Boyun ve eklem ağrıların için bir hekim ya da fizyoterapist değerlendirmesi öneririz. Bu uygulama teşhis koymaz ve iyileşme garantisi vermez. Uyuşma, güç kaybı, baş dönmesi veya kola/bacağa yayılan ağrı olursa antrenmanı bırak ve profesyonel destek al.</div>` : ''}`;
 
   main.onclick = async (e) => {
-    const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+    const b = e.target.closest('[data-a]'), a = b?.dataset.a; if (!a) return;
+    if (a === 'upd') {
+      if (p.active) app.update((pp) => { pp.active.updatedAt = new Date().toISOString(); });
+      b.disabled = true; b.textContent = 'Kontrol ediliyor…';
+      try {
+        const u = await checkUpdate();
+        if (!u.available) { b.disabled = false; b.textContent = 'En güncel sürüme geç'; return app.toast(u.current === 'dev' ? 'Geliştirme sürümü: güncelleme yalnızca yayındaki uygulamada çalışır' : 'En güncel sürümdesin (' + u.current + ')'); }
+        b.textContent = 'Yeni sürüm yükleniyor…'; app.toast('Yeni sürüm (' + u.latest + ') yükleniyor; verilerin korunuyor'); await applyUpdate();
+      } catch { b.disabled = false; b.textContent = 'En güncel sürüme geç'; app.toast('Bağlantı yok: güncelleme kontrol edilemedi'); }
+      return;
+    }
     if (a === 'checkin') app.checkin();
     if (a === 'start') {
       if (!p.checkins[d]) return app.checkin({ then: (pl) => (pl.mode === 'stop' ? app.render() : app.go('#/run')) });

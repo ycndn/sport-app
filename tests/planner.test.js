@@ -152,6 +152,13 @@ test('yol haritası tahmini: ilerleme kuralı ve sıklıkla tutarlı', async () 
   assert.equal(projectWeeks(p, 'dead-hang', 'dur', 10, 2).done, true);
   assert.equal(projectWeeks(p, 'dead-hang', 'dur', 30, 0).weeks, null);
 });
+test('çeşitlilik: ardışık antrenman günleri farklı (A/B), iki antrenmanda bir tekrar', () => {
+  const p = profile('YHC'); const ids = (d) => planDay(p, { date: d, minutes: 20 }).items.filter((i) => i.phase === 'main').map((i) => i.exId);
+  const a = ids('2026-11-30'), b = ids('2026-12-02'), a2 = ids('2026-12-04');
+  const common = a.filter((x) => b.includes(x)).length;
+  assert.ok(common <= a.length / 2, `A/B ortak ${common}/${a.length}`);
+  assert.ok(a2.filter((x) => a.includes(x)).length >= a.length - 1, 'A tekrar eder');
+});
 test('birlikte spor: ortak zaman çizelgesi, kişiye özel hareketler', () => {
   const T = planTogether([profile('YC'), profile('YHC')], { date: FRI, minutes: 20 });
   assert.ok(T.totalSec <= 20 * 60 && T.totalSec >= 20 * 60 * 0.9);

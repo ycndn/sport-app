@@ -12,10 +12,10 @@ const PRIORITY = {
     legs: ['squat', 'glute-bridge'], core: ['plank', 'dead-bug', 'bird-dog'], conditioning: ['shadow'], grip: ['grip'], mobility: ['cat-cow', 'bird-dog'],
   },
   YHC: {
-    posture: ['face-pull', 'band-w-pull', 'scap-squeeze', 'prone-raise', 'band-row', 'wall-slide', 'chin-tuck'], release: ['upper-trap-stretch', 'neck-flexion-stretch', 'wall-slide', 'cat-cow'],
-    knee: ['straight-leg-raise', 'heel-slides', 'ankle-pumps', 'legs-up'], pull: ['dead-hang', 'band-row', 'db-row', 'negative-pullup'],
-    push: ['band-chest-press', 'wall-pushup', 'knee-pushup', 'lateral-raise'], arms: ['biceps-curl', 'band-curl'],
-    legs: ['half-squat', 'glute-bridge', 'side-leg-raise', 'calf-raise'], core: ['dead-bug', 'plank', 'bird-dog', 'pilates-ball-squeeze'],
+    posture: ['face-pull', 'band-w-pull', 'scap-squeeze', 'prone-raise', 'band-row', 'wall-slide', 'chin-tuck'], release: ['chair-thoracic-ext', 'upper-trap-stretch', 'wall-slide', 'neck-flexion-stretch'],
+    knee: ['straight-leg-raise', 'heel-slides', 'seated-knee-ext', 'ankle-pumps'], pull: ['dead-hang', 'band-row', 'db-row', 'negative-pullup'],
+    push: ['band-chest-press', 'wall-pushup', 'knee-pushup', 'lateral-raise'], arms: ['biceps-curl', 'band-triceps', 'hammer-curl', 'band-curl'],
+    legs: ['half-squat', 'glute-bridge', 'good-morning', 'side-leg-raise', 'hip-extension', 'calf-raise'], core: ['dead-bug', 'plank', 'bird-dog', 'pilates-ball-squeeze'],
     balance: ['single-leg', 'calf-raise'], mobility: ['cat-cow', 'neck-tilt'], grip: ['grip'],
   },
 };
@@ -24,7 +24,7 @@ const GROUPS = {
   YHC: ['posture', 'release', 'knee', 'pull', 'legs', 'push', 'arms', 'core', 'balance', 'mobility', 'grip'],
 };
 const WARMUP = { YC: ['marching', 'cat-cow', 'guard'], YHC: ['marching', 'neck-tilt', 'cat-cow', 'chin-tuck', 'ankle-pumps'] };
-const COOLDOWN = { YC: ['child-pose', 'breathing'], YHC: ['upper-trap-stretch', 'neck-flexion-stretch', 'child-pose', 'legs-up'] };
+const COOLDOWN = { YC: ['child-pose', 'breathing'], YHC: ['upper-trap-stretch', 'neck-flexion-stretch', 'child-pose', 'legs-up', 'chair-thoracic-ext', 'wall-slide'] };
 // Günde birden çok seans: seans başına odak grupları (kullanıcı Profil/Antrenman'dan 1–3 seçer)
 export const PARTS = {
   YHC: { 2: [{ name: 'Sabah', groups: ['posture', 'pull', 'legs', 'push', 'arms', 'core'] }, { name: 'Akşam', groups: ['release', 'knee', 'posture', 'balance'] }],
@@ -35,7 +35,7 @@ export const PARTS = {
 export const partKey = (date, part = 1) => (part > 1 ? `${date}|${part}` : date);
 const GROUP_NAMES = { boxing: 'boks tekniği', push: 'itiş', pull: 'çekiş', legs: 'bacak/kalça', core: 'core', conditioning: 'kondisyon', grip: 'kavrama', mobility: 'mobilite', posture: 'duruş', balance: 'denge', arms: 'kol', release: 'kulunç/boyun gevşetme', knee: 'diz ve dolaşım' };
 
-export const PLAN_V = 4; // planlama kuralları değişince artar → düzenlenmemiş kayıtlı planlar yeniden üretilir
+export const PLAN_V = 5; // planlama kuralları değişince artar → düzenlenmemiş kayıtlı planlar yeniden üretilir
 export function phaseBudget(totalSec, pid) {
   const warm = Math.min(420, Math.max(45, Math.round(totalSec * 0.15)));
   const cool = Math.min(pid === 'YHC' ? 480 : 300, Math.max(40, Math.round(totalSec * (pid === 'YHC' ? 0.2 : 0.12))));
@@ -82,6 +82,15 @@ function recentFocusLoad(profile, date, days = 7) {
   return load;
 }
 const dayNum = (date) => Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / 86400000);
+// Kaçıncı antrenman günü (çeşitlilik için A/B dönüşümü): uygun günlere göre sayılır, takvimden bağımsız tutarlıdır.
+export function trainingIndex(profile, date) {
+  const days = [...new Set(profile.info?.days || [])].map((d) => (d + 6) % 7).sort(); // Pzt=0
+  const n = dayNum(date), wk = Math.floor((n + 3) / 7), wd = (n + 3) % 7;
+  if (!days.length) return wk * 7 + wd;
+  return wk * days.length + days.filter((d) => d < wd).length;
+}
+// A/B: tek sayılı antrenmanlarda öncelik listesi yarısından başlar → hareketler değişir, her biri iki antrenmanda bir tekrar eder (ilerleme korunur)
+const rotate = (ids, ab) => { if (!ab || ids.length < 2) return ids; const k = Math.ceil(ids.length / 2); return [...ids.slice(k), ...ids.slice(0, k)]; };
 
 function makeItem(ex, profile, phase, factor, from) {
   const d = baseDose(ex, profile);
@@ -162,8 +171,9 @@ export function planDay(profile, { date, minutes, checkin = null, part = 1, part
   }
   const b = phaseBudget(total, pid);
   const used = new Set();
-  const warm = fillPhase(pick(WARMUP[pid], 'warmup', used), b.warm, 'warmup');
-  const cool = fillPhase(pick(COOLDOWN[pid], 'cooldown', used), b.cool, 'cooldown');
+  const ab = (trainingIndex(profile, date) + (part - 1)) % 2;
+  const warm = fillPhase(pick(rotate(WARMUP[pid], ab), 'warmup', used), b.warm, 'warmup');
+  const cool = fillPhase(pick(rotate(COOLDOWN[pid], ab), 'cooldown', used), b.cool, 'cooldown');
   const mainBudget = total - warm.used - cool.used;
 
   // Kas grubu dengesi: son 7 günde en az çalışılan gruplar öne; eşitlikte güne göre döngüsel sıra.
@@ -183,7 +193,7 @@ export function planDay(profile, { date, minutes, checkin = null, part = 1, part
   };
   const mainCands = [];
   for (const g of order) {
-    const ids = g === 'boxing' ? boxingIds() : prio[g] || [];
+    const ids = g === 'boxing' ? boxingIds() : rotate(prio[g] || [], ab);
     const n = g === 'boxing' ? (mainBudget > 900 ? 3 : 2) : pid === 'YHC' && g === 'posture' ? (mainBudget > 700 ? 2 : 1) : pid === 'YHC' && g === 'release' ? (mainBudget > 1000 ? 2 : 1) : pid === 'YHC' && g === 'knee' && mainBudget > 900 ? 2 : 1;
     let got = 0;
     for (const id of ids) {
@@ -197,10 +207,12 @@ export function planDay(profile, { date, minutes, checkin = null, part = 1, part
   // Süre artıyorsa: aynı kurallara uyan ek hareketlerle doldur (deterministik sıra: grup sırası, sonra öncelik listesi)
   if (main.used < mainBudget * 0.9) {
     const extra = [];
-    for (const g of order) extra.push(...pick(g === 'boxing' ? boxingIds() : prio[g] || [], 'main', used));
+    for (const g of order) extra.push(...pick(g === 'boxing' ? boxingIds() : rotate(prio[g] || [], ab), 'main', used));
     if (extra.length) main = fillPhase([...main.items.map((i) => ({ ...i, target: i.sets })), ...extra], mainBudget, 'main', { growMax: false });
   }
   if (main.used < mainBudget * 0.95) main = fillPhase(main.items.map((i) => ({ ...i, target: i.sets })), mainBudget, 'main');
+  if (ab) reasons.push('Çeşitlilik: bugün B programı (bir önceki antrenmandan farklı hareketler; her hareket iki antrenmanda bir tekrar eder).');
+  else reasons.push('Çeşitlilik: bugün A programı.');
   if (main.items.length) {
     const gs = [...new Set(main.items.map((i) => EXERCISE_BY_ID[i.exId].focus))].map((g) => GROUP_NAMES[g] || g);
     reasons.push('Ana bölüm: ' + gs.join(', ') + (Object.keys(load).length ? ' — son 7 günde daha az çalışılan gruplar öne alındı.' : '.'));

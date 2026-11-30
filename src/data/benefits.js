@@ -2,8 +2,8 @@
 // Süre tahminleri genel deneyime dayalı aralıklardır; kişiye göre değişir, garanti değildir.
 
 // Kulunç (boyun-omuz-kürek kemiği arası gerginlik) açıcı / rahatlatıcı hareketler
-export const KULUNC = new Set(['neck-tilt', 'chin-tuck', 'cat-cow', 'child-pose', 'wall-slide', 'scap-squeeze', 'face-pull', 'band-w-pull', 'band-row', 'prone-raise', 'upper-trap-stretch', 'neck-flexion-stretch', 'dead-hang']);
-export const KNEE = new Set(['ankle-pumps', 'heel-slides', 'straight-leg-raise', 'legs-up', 'glute-bridge', 'calf-raise']);
+export const KULUNC = new Set(['chair-thoracic-ext', 'neck-tilt', 'chin-tuck', 'cat-cow', 'child-pose', 'wall-slide', 'scap-squeeze', 'face-pull', 'band-w-pull', 'band-row', 'prone-raise', 'upper-trap-stretch', 'neck-flexion-stretch', 'dead-hang']);
+export const KNEE = new Set(['seated-knee-ext', 'ankle-pumps', 'heel-slides', 'straight-leg-raise', 'legs-up', 'glute-bridge', 'calf-raise']);
 
 export const BENEFITS = {
   'upper-trap-stretch': 'Kulunç bölgesindeki (boyun-omuz hattı) gerginliği azaltır; boyun hareketini rahatlatır.',
@@ -37,6 +37,12 @@ export const BENEFITS = {
   'heel-slides': 'Dizin bükülme açıklığını korur, eklemi zorlamadan hareket ettirir; sertliği azaltır.',
   'straight-leg-raise': 'Dizi bükmeden ön uyluk kasını güçlendirir; dizi destekleyen kası çalıştırır.',
   'legs-up': 'Bacakları kalp seviyesinin üstüne alarak sıvının geri dönüşünü kolaylaştırır; şişlik ve yorgunluk hissini azaltmaya yardım eder.',
+  'seated-knee-ext': 'Dizi yük altına sokmadan ön uyluk kasını güçlendirir; dizi destekleyen kas güçlenince eklem rahatlar.',
+  'chair-thoracic-ext': 'Kambur üst sırtı açar; kulunç ve boyun yükünü azaltır, dik duruşu kolaylaştırır.',
+  'good-morning': 'Arka bacak ve kalçayı güçlendirir, beli korumayı öğretir; eğilip kalkmayı kolaylaştırır.',
+  'hammer-curl': 'Kol ve ön kol gücü; kavrama ve taşıma işlerini kolaylaştırır.',
+  'band-triceps': 'Kol arkası gücü; itme ve kalkarken destek alma hareketlerini kolaylaştırır.',
+  'hip-extension': 'Kalça kaslarını güçlendirir; yürüyüşü ve beli destekler.',
   'lateral-raise': 'Omuz kuvveti; kolları yukarı kaldırmayı kolaylaştırır.',
   'db-row': 'Sırt kuvveti; duruş ve barfiks için temel.',
   grip: 'Kavrama gücü; asılı kalma ve günlük taşıma işlerini kolaylaştırır.',

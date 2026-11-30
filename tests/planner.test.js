@@ -44,7 +44,7 @@ test('ağrı bazlı seçim: ağrılı bölgeyi yükleyen hareket çıkar', () =>
   const p = profile('YHC');
   const pl = planDay(p, { date: MON, minutes: 30, checkin: { energy: 3, fatigue: 2, soreness: 0, pain: { boyun: 5 } } });
   assert.ok(ex(pl).every((id) => !(EXERCISE_BY_ID[id].loads.boyun >= 1) || pl.items.find((i) => i.exId === id).phase !== 'main'));
-  assert.equal(pl.mode, 'light');
+  assert.equal(pl.mode, 'normal', 'YHC orta düzey kronik ağrıda hacim düşmez, yalnızca bölge korunur');
   const blocked = profile('YC', (q) => { q.exState.pushup = { blocked: true }; });
   assert.ok(!ex(planDay(blocked, { date: MON, minutes: 45 })).includes('pushup'), 'ağrıyı artıran hareket yeniden önerilmez');
 });
@@ -57,8 +57,11 @@ test('yorgunluk → hafif gün; ağrı ≥7 → dinlenme; kırmızı bayrak → 
   const p = profile('YC');
   const light = planDay(p, { date: MON, minutes: 30, checkin: { energy: 2, fatigue: 4, soreness: 0, pain: {} } });
   assert.equal(light.mode, 'light'); assert.ok(light.items.every((i) => i.phase !== 'main' || EXERCISE_BY_ID[i.exId].intensity <= 1));
-  const rest = planDay(p, { date: MON, minutes: 30, checkin: { energy: 3, fatigue: 2, pain: { bel: 8 } } });
-  assert.equal(rest.mode, 'rest'); assert.ok(rest.totalSec <= 300);
+  const rest = planDay(p, { date: MON, minutes: 30, checkin: { energy: 3, fatigue: 2, pain: { bel: 9 } } });
+  assert.equal(rest.mode, 'rest'); assert.ok(rest.totalSec <= 360); assert.ok(!rest.items.some((i) => i.exId === 'breathing'));
+  const high = planDay(profile('YHC'), { date: MON, minutes: 30, checkin: { energy: 3, fatigue: 2, pain: { boyun: 8 } } });
+  assert.equal(high.mode, 'light', 'kronik yüksek ağrıda tam süreli hafif plan'); assert.ok(high.totalSec >= 30 * 60 * 0.8);
+  assert.ok(high.items.filter((i) => i.phase === 'main').length >= 5); assert.ok(high.items.every((i) => !EXERCISE_BY_ID[i.exId].loads.boyun || i.phase !== 'main'));
   const stop = planDay(profile('YHC'), { date: MON, minutes: 30, checkin: { redFlags: ['numb'] } });
   assert.equal(stop.mode, 'stop'); assert.equal(stop.items.length, 0); assert.match(stop.reasons[0], /hekim|fizyoterapist/);
 });
@@ -112,6 +115,17 @@ test('YHC rutinleri: tüm odaklar, düşük yoğunluk, süre içinde', () => {
   }
   const p = profile('YHC'); p.sessions.push({ id: 'x', date: '2026-11-28', status: 'completed', entries: { a: { exId: 'chin-tuck', phase: 'main', target: {}, sets: [{ done: true }], painChange: 'artti' } } });
   assert.ok(!ex(planRoutine(p, { date: MON, minutes: 15, focus: 'boyun' })).some((id) => EXERCISE_BY_ID[id].loads.boyun), 'ağrı geçmişi filtresi');
+});
+test('YHC: çeşitli, set halinde, güç ve duruş odaklı plan; nefes çalışması yok', () => {
+  for (const m of [15, 20, 30, 45]) {
+    const pl = planDay(profile('YHC'), { date: MON, minutes: m, checkin: { energy: 3, fatigue: 2, soreness: 0, pain: { boyun: 4, omuz: 3 } } });
+    const main = pl.items.filter((i) => i.phase === 'main');
+    assert.ok(main.length >= (m >= 30 ? 6 : 4), `${m} dk: ${main.length} ana hareket`);
+    assert.ok(main.every((i) => i.sets >= 2), `${m} dk set`);
+    const groups = new Set(main.map((i) => EXERCISE_BY_ID[i.exId].focus));
+    assert.ok(groups.has('posture') && groups.has('legs') && groups.size >= 4, [...groups].join());
+    assert.ok(!pl.items.some((i) => i.exId === 'breathing'));
+  }
 });
 test('birlikte spor: ortak zaman çizelgesi, kişiye özel hareketler', () => {
   const T = planTogether([profile('YC'), profile('YHC')], { date: FRI, minutes: 20 });

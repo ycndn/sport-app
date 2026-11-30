@@ -1,6 +1,6 @@
 // Uygulama kabuğu: durum, yönlendirme, profil seçimi/kilit, ortak eylemler (plan, check-in).
 import { createStore } from './engine/store.js';
-import { planDay } from './engine/planner.js';
+import { planDay, PLAN_V } from './engine/planner.js';
 import { dayKey, weekday } from './engine/dates.js';
 import { esc, modal, toast, icon, $ } from './ui/dom.js';
 import { REGIONS, RED_FLAGS, DURATIONS } from './data/constants.js';
@@ -28,12 +28,16 @@ export const app = {
   go(h) { if (location.hash === h) render(); else location.hash = h; },
   render: () => render(),
   toast,
-  plan(date = app.today()) { return app.p.plans[date] || null; },
+  plan(date = app.today()) {
+    const pl = app.p.plans[date] || null;
+    if (pl && pl.v !== PLAN_V && !pl.edited && !pl.status && date >= app.today() && !app.p.active) return app.ensurePlan(date, { minutes: pl.minutes, force: true });
+    return pl;
+  },
   savePlan(plan) { app.update((p) => { plan.updatedAt = new Date().toISOString(); p.plans[plan.date] = plan; }); return plan; },
   // Plan yoksa (veya check-in sonrası düzenlenmemişse) varsayılan süreyle üretir
   ensurePlan(date = app.today(), { minutes, force = false } = {}) {
-    const cur = app.plan(date);
-    if (cur && !force) return cur;
+    const cur = app.p.plans[date] || null;
+    if (cur && !force && (cur.v === PLAN_V || cur.edited || cur.status)) return cur;
     const p = app.p;
     const m = minutes || cur?.minutes || p.info.dailyMinutes || 20;
     return app.savePlan(planDay(p, { date, minutes: m, checkin: p.checkins[date] || null }));

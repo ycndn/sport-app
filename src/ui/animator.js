@@ -27,7 +27,7 @@ function equipment(anim, J, meta) {
   for (const e of anim.equip || []) {
     if (e.type === 'dumbbell') { const p = J[e.at]; s += `<g class="eq"><rect x="${f(p[0] - 7)}" y="${f(p[1] - 4)}" width="14" height="8" rx="2"/><rect x="${f(p[0] - 9)}" y="${f(p[1] - 6)}" width="4" height="12" rx="1.5"/><rect x="${f(p[0] + 5)}" y="${f(p[1] - 6)}" width="4" height="12" rx="1.5"/></g>`; }
     else if (e.type === 'bar') s += `<g class="eq"><line x1="${e.at[0] - 40}" y1="${e.at[1] - 14}" x2="${e.at[0] - 40}" y2="${e.at[1]}"/><line x1="${e.at[0] + 40}" y1="${e.at[1] - 14}" x2="${e.at[0] + 40}" y2="${e.at[1]}"/><circle cx="${e.at[0]}" cy="${e.at[1]}" r="3.2"/></g>`;
-    else if (e.type === 'band') s += `<path class="band" d="M${pt(e.from)} L${pt(J[e.to])}"/>`;
+    else if (e.type === 'band') s += `<path class="band" d="M${pt(typeof e.from === 'string' ? J[e.from] : e.from)} L${pt(J[e.to])}"/>`;
     else if (e.type === 'anchor') s += `<rect class="eq" x="${e.at[0] - 3}" y="${e.at[1] - 6}" width="6" height="12" rx="1"/>`;
     else if (e.type === 'wall') s += `<rect class="wall" x="${e.x}" y="20" width="${W - e.x}" height="${FLOOR - 20}"/>`;
     else if (e.type === 'headball') {

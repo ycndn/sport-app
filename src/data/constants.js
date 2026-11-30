@@ -61,7 +61,7 @@ export const PROFILE_DEFAULTS = {
   YHC: {
     name: 'YHC', experience: 'baslangic', goals: ['kilo', 'kas', 'hareket', 'agri', 'aliskanlik'], limitations: ['boyun', 'omuz'],
     days: [1, 3, 5], courseDays: [], dailyMinutes: 15, weeklySessions: 3,
-    equipment: { dumbbell: { has: true, weights: [1, 2] }, bar: { has: false }, band: { has: true, levels: ['hafif'] }, scale: { has: true }, headball: { has: false }, gripper: { has: true }, pilatesBall: { has: false } },
+    equipment: { dumbbell: { has: true, weights: [1, 2] }, bar: { has: true }, band: { has: true, levels: ['hafif'] }, scale: { has: true }, headball: { has: false }, gripper: { has: true }, pilatesBall: { has: false } },
   },
 };
 export const GOALS = { kilo: 'Kilo kontrolü', kas: 'Kas güçlendirme', hareket: 'Hareket kabiliyeti', agri: 'Ağrı yönetimi', aliskanlik: 'Düzenli spor alışkanlığı', kuvvet: 'Kuvvet', kondisyon: 'Kondisyon / dayanıklılık', boks: 'Boks performansı', koordinasyon: 'Koordinasyon' };

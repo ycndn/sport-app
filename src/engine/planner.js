@@ -12,20 +12,21 @@ const PRIORITY = {
     legs: ['squat', 'glute-bridge'], core: ['plank', 'dead-bug', 'bird-dog'], conditioning: ['shadow'], grip: ['grip'], mobility: ['cat-cow', 'bird-dog'],
   },
   YHC: {
-    posture: ['band-row', 'face-pull', 'scap-squeeze', 'chin-tuck'], mobility: ['cat-cow', 'neck-tilt'], core: ['dead-bug', 'bird-dog', 'pilates-ball-squeeze', 'plank'],
-    legs: ['half-squat', 'glute-bridge', 'side-leg-raise', 'calf-raise'], pull: ['db-row', 'band-row'], push: ['wall-pushup', 'knee-pushup', 'lateral-raise'],
-    arms: ['biceps-curl'], balance: ['single-leg', 'calf-raise'], grip: ['grip'],
+    posture: ['face-pull', 'band-w-pull', 'prone-raise', 'band-row', 'wall-slide', 'scap-squeeze', 'chin-tuck'], pull: ['dead-hang', 'band-row', 'db-row'],
+    push: ['band-chest-press', 'wall-pushup', 'knee-pushup', 'lateral-raise'], arms: ['biceps-curl', 'band-curl'],
+    legs: ['half-squat', 'glute-bridge', 'side-leg-raise', 'calf-raise'], core: ['dead-bug', 'plank', 'bird-dog', 'pilates-ball-squeeze'],
+    balance: ['single-leg', 'calf-raise'], mobility: ['cat-cow', 'neck-tilt'], grip: ['grip'],
   },
 };
 const GROUPS = {
   YC: ['boxing', 'push', 'pull', 'legs', 'core', 'conditioning', 'grip'],
-  YHC: ['posture', 'legs', 'arms', 'core', 'pull', 'push', 'balance', 'mobility', 'grip'],
+  YHC: ['posture', 'pull', 'legs', 'push', 'arms', 'core', 'balance', 'mobility', 'grip'],
 };
 const WARMUP = { YC: ['marching', 'cat-cow', 'guard'], YHC: ['marching', 'neck-tilt', 'cat-cow', 'chin-tuck'] };
-const COOLDOWN = { YC: ['child-pose', 'breathing'], YHC: ['child-pose', 'neck-tilt', 'cat-cow'] };
+const COOLDOWN = { YC: ['child-pose', 'breathing'], YHC: ['child-pose', 'neck-tilt', 'wall-slide', 'cat-cow'] };
 const GROUP_NAMES = { boxing: 'boks tekniği', push: 'itiş', pull: 'çekiş', legs: 'bacak/kalça', core: 'core', conditioning: 'kondisyon', grip: 'kavrama', mobility: 'mobilite', posture: 'duruş', balance: 'denge', arms: 'kol' };
 
-export const PLAN_V = 2; // planlama kuralları değişince artar → düzenlenmemiş kayıtlı planlar yeniden üretilir
+export const PLAN_V = 3; // planlama kuralları değişince artar → düzenlenmemiş kayıtlı planlar yeniden üretilir
 export function phaseBudget(totalSec) {
   const warm = Math.min(420, Math.max(45, Math.round(totalSec * 0.15)));
   const cool = Math.min(300, Math.max(40, Math.round(totalSec * 0.12)));
@@ -38,7 +39,7 @@ export function assessDay(profile, date, checkin) {
   const flags = (checkin?.redFlags || []).filter((f) => RED_FLAGS.some((r) => r.id === f));
   if (flags.length) return { mode: 'stop', reasons: ['Bildirdiğin belirti(ler) nedeniyle bugün antrenman önerilmiyor. Lütfen bir hekim veya fizyoterapiste danış.'], flags };
   const pain = checkin?.pain || {}, maxPain = Math.max(0, ...Object.values(pain).map(Number));
-  let mode = 'normal', maxIntensity = profile.id === 'YHC' ? 1 : 3, factor = 1;
+  let mode = 'normal', maxIntensity = profile.id === 'YHC' ? 2 : 3, factor = 1;
   if (maxPain >= 9) return { mode: 'rest', maxIntensity: 1, factor: 0.5, pain, reasons: [`Ağrı ${maxPain}/10: bugün yalnızca kısa ve nazik gevşeme öneriliyor. Ağrı bu düzeyde sürerse sağlık profesyoneline danış.`] };
   const light = [];
   if (checkin) {

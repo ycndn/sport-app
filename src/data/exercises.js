@@ -36,6 +36,15 @@ const pushAnim = { view: 'side', dur: 3, verified: true,
     { t: 0.55, root: [0, 0], anchor: { joint: 'anN', at: [60, 210] }, trunk: 81.6, neck: 84, legN: [-98.4, -98.4, 160], legF: [-98.4, -98.4, 160], armN: ik(190, 221, -1, 90), armF: ik(186, 221, -1, 90) },
   ],
   highlight: ['upperArmN', 'foreArmN', 'trunk'], angles: ['elN'], trace: ['neck'], contacts: [{ joint: 'wrN', y: 221 }, { joint: 'anN', y: 210, x: 60 }, ...toes] };
+
+const CURL = { view: 'side', dur: 3.6, verified: true, kf: [
+  { ...STAND, t: 0, armN: [178, 172, 172], armF: [176, 170, 170] }, { ...STAND, t: 0.38, armN: [174, 32, 32], armF: [172, 30, 30] }, { ...STAND, t: 0.5, armN: [174, 32, 32], armF: [172, 30, 30] },
+], equip: [{ type: 'dumbbell', at: 'wrN' }], highlight: ['upperArmN'], angles: ['elN'], trace: ['wrN'], contacts: [{ joint: 'anN', y: 220 }] };
+// Ön görünüm: kollar yukarıda "Y" → dirsekler aşağı "W"
+const W_ANIM = (band) => ({ view: 'front', dur: 3.6, verified: true, kf: [
+  { ...FRONT, t: 0, armN: [-25, -25, -25], armF: [25, 25, 25] }, { ...FRONT, t: 0.4, armN: [240, -10, -10], armF: [120, 10, 10] }, { ...FRONT, t: 0.58, armN: [240, -10, -10], armF: [120, 10, 10] },
+], equip: band ? [{ type: 'band', from: 'haN', to: 'haF' }] : [], highlight: ['upperArmN', 'upperArmF'], trace: ['elN'], contacts: [{ joint: 'anN', y: 220 }] });
+const PRONE = { root: [110, 212], trunk: 90, neck: 90, legN: [-90, -90, -100], legF: [-90, -90, -100], armN: [90, 90, 90], armF: [90, 90, 90] };
 const pullKf = (t, top) => top
   ? { t, root: [145, 95], trunk: -10, neck: 4, armN: ik(152, 32, -1, 0), armF: ik(150, 32, -1, 0), legN: [176, 186, 150], legF: [172, 190, 150] }
   : { t, root: [155, 138], trunk: -8, neck: -2, armN: ik(152, 32, -1, 0), armF: ik(150, 32, -1, 0), legN: [178, 186, 150], legF: [174, 190, 150] };
@@ -148,9 +157,7 @@ export const EXERCISES = [
   { id: 'biceps-curl', name: 'Dumbbell biceps curl', cat: 'strength', audience: ['YHC', 'YC'], focus: 'arms', muscles: ['biceps', 'onkol'], loads: { dirsek: 1, bilek: 1 }, equipment: ['dumbbell'], level: 1, intensity: 1, phases: ['main'], weighted: true,
     mode: 'reps', dose: { sets: 3, reps: 10, rest: 45, spr: 3.5 }, limits: { reps: [8, 15], sets: [2, 4] }, alt: ['grip'],
     setup: 'Ayakta, ayaklar kalça genişliğinde; her elde hafif dumbbell, kollar yanlarda, avuç içleri öne bakıyor.', steps: ['Dirsekleri gövdenin yanında sabit tut.', 'Dumbbell\'ları omuza doğru kontrollü kaldır (2 sn).', 'Üstte kısa dur, 2–3 sn\'de yavaşça indir; kol neredeyse düzleşsin.'], breath: 'Kaldırırken ver, indirirken al.', mistakes: ['Gövdeyi sallayarak kaldırmak', 'Dirsekleri öne kaçırmak', 'Omuzları kaldırmak', 'Hızla bırakmak'], safety: ['Hafif başla (1–2 kg); 10 tekrarı rahat yapınca ağırlık önerilir.', 'Dirsek ağrısında aralığı küçült veya bırak.'], easier: [], harder: [], notFor: ['Akut dirsek ağrısı (epikondilit atağı)'],
-    anim: { view: 'side', dur: 3.6, verified: true, kf: [
-      { ...STAND, t: 0, armN: [178, 172, 172], armF: [176, 170, 170] }, { ...STAND, t: 0.38, armN: [174, 32, 32], armF: [172, 30, 30] }, { ...STAND, t: 0.5, armN: [174, 32, 32], armF: [172, 30, 30] },
-    ], equip: [{ type: 'dumbbell', at: 'wrN' }], highlight: ['upperArmN'], angles: ['elN'], trace: ['wrN'], contacts: [{ joint: 'anN', y: 220 }] } },
+    anim: CURL },
   { id: 'calf-raise', name: 'Topuk yükseltme', cat: 'strength', audience: ['YHC', 'YC'], focus: 'legs', muscles: ['baldir'], loads: { ayak_bilegi: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main', 'warmup'],
     mode: 'reps', dose: { sets: 3, reps: 12, rest: 40, spr: 3 }, limits: { reps: [10, 20], sets: [2, 4] },
     setup: 'Bir duvar ya da sandalyeye hafifçe tutunarak dik dur, ayaklar kalça genişliğinde.', steps: ['Ağırlığı ayak parmaklarının köküne vererek topukları kaldır.', 'Üstte 1 sn dur, dizler düz ama kilitli değil.', 'Topukları yavaşça yere indir.'], breath: 'Kalkarken ver, inerken al.', mistakes: ['Hızlı zıplar gibi yapmak', 'Ağırlığı dış kenara kaydırmak', 'Öne eğilmek'], safety: ['Denge için destek al; baş dönmesinde yapma.'], easier: [], harder: [], notFor: ['Akut aşil tendonu ağrısı'],
@@ -178,6 +185,34 @@ export const EXERCISES = [
     anim: { view: 'side', dur: 3.2, verified: true, kf: [
       { ...STAND, t: 0, armN: ik(196, 78, 1, 80), armF: ik(194, 80, 1, 80) }, { ...STAND, t: 0.4, armN: ik(166, 66, 1, 60), armF: ik(164, 68, 1, 60) }, { ...STAND, t: 0.55, armN: ik(166, 66, 1, 60), armF: ik(164, 68, 1, 60) },
     ], equip: [{ type: 'band', from: [314, 72], to: 'haN' }, { type: 'anchor', at: [314, 72] }], highlight: ['upperArmN', 'trunk'], trace: ['elN'], contacts: [{ joint: 'anN', y: 220 }] } },
+
+  { id: 'dead-hang', name: 'Barfiks demirinde asılı kalma', cat: 'strength', audience: ['YHC', 'YC'], focus: 'pull', muscles: ['onkol', 'sirt', 'omuz'], loads: { omuz: 1, bilek: 1 }, equipment: ['bar'], level: 1, intensity: 2, phases: ['main'],
+    mode: 'time', dose: { sets: 3, dur: 15, rest: 45 }, limits: { dur: [10, 60], sets: [2, 4] }, alt: ['grip', 'band-w-pull'],
+    setup: 'Barı omuz genişliğinde, avuçlar öne bakacak şekilde kavra. Bir sandalyeden kontrollü şekilde asıl; inerken de sandalyeyi kullan.', steps: ['Kollar düz, vücut gevşek asılı kalsın.', 'Omuzları kulaklara gömme: kürek kemiklerini hafifçe aşağı çekerek "aktif" asıl.', 'Süre bitince ayaklarını sandalyeye koyarak yavaşça in.'], breath: 'Sakin ve düzenli; nefesi tutma.', mistakes: ['Bardan atlayarak inmek', 'Omuzları tamamen gevşetip kulaklara gömmek', 'Bacaklarla sallanmak'], safety: ['Önce ayakların yere/sandalyeye hafif değdiği yarı asılı versiyonla başla.', 'Omuz veya boyunda batma, kola yayılan ağrı ya da uyuşmada hemen in.', 'Barın sağlam takıldığını kontrol et.'], easier: ['grip'], harder: [], notFor: ['Omuz çıkığı öyküsü', 'Kola yayılan boyun ağrısı'],
+    anim: { view: 'side', dur: 4, verified: true, noFloor: true, kf: [pullKf(0, false), { ...pullKf(0.5, false), root: [156, 139], trunk: -6 }], equip: [{ type: 'bar', at: [152, 32] }], highlight: ['foreArmN', 'upperArmN'], contacts: [{ joint: 'wrN', x: 152, y: 32, tol: 1 }] } },
+  { id: 'band-w-pull', name: 'Bantla W çekiş', cat: 'posture', audience: ['YHC', 'YC'], focus: 'posture', muscles: ['sirt', 'romboid', 'trapez'], loads: { omuz: 1, ust_sirt: 1 }, equipment: ['band'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 10, rest: 40, spr: 4 }, limits: { reps: [8, 15], sets: [2, 4] }, alt: ['wall-slide'],
+    setup: 'Bandı iki elle omuz genişliğinden geniş tut, kollar başın üstünde "Y" şeklinde; bant hafif gergin.', steps: ['Bandı iki yana açarak gerginliği koru.', 'Dirsekleri aşağı ve geriye doğru indirip kürek kemiklerini sıkıştır; kollar "W" şeklini alır.', '1–2 sn tut, kontrollü şekilde yukarı dön.'], breath: 'İndirirken ver, kaldırırken al.', mistakes: ['Omuzları kaldırmak', 'Belden geriye yaslanmak', 'Başı öne uzatmak'], safety: ['Omuzda sıkışma/batma olursa kolları daha az kaldır.'], easier: ['wall-slide'], harder: [], notFor: ['Omuz sıkışma ağrısı atağı'],
+    anim: W_ANIM(true) },
+  { id: 'wall-slide', name: 'Duvarda kol kaydırma', cat: 'posture', audience: ['YHC', 'YC'], focus: 'posture', muscles: ['romboid', 'trapez', 'omuz'], loads: { omuz: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main', 'warmup', 'cooldown'],
+    mode: 'reps', dose: { sets: 2, reps: 10, rest: 30, spr: 4 }, limits: { reps: [8, 15], sets: [2, 3] },
+    setup: 'Sırtını duvara yasla: kalça, sırt ve mümkünse başın arkası duvarda; dirsekler 90° bükülü, kollar "W" şeklinde duvarda.', steps: ['Kolları duvarla teması koruyarak yukarı "Y" şekline kaydır.', 'Belin duvardan kalkmasına izin verme.', 'Yavaşça "W" pozisyonuna dön, kürek kemiklerini aşağı sıkıştır.'], breath: 'Kaldırırken al, indirirken ver.', mistakes: ['Beli çukurlaştırmak', 'Omuzları kulağa kaldırmak', 'Ağrılı aralığa zorlamak'], safety: ['Kolların duvardan ayrıldığı noktada dur; zorlamak gerekmez.'], easier: ['scap-squeeze'], harder: ['band-w-pull'], notFor: [],
+    anim: { ...W_ANIM(false), kf: [W_ANIM(false).kf[1], { ...W_ANIM(false).kf[0], t: 0.42 }, { ...W_ANIM(false).kf[0], t: 0.55 }].map((k, i) => ({ ...k, t: [0, 0.42, 0.55][i] })) } },
+  { id: 'prone-raise', name: 'Yüzüstü göğüs-kol kaldırma', cat: 'strength', audience: ['YHC', 'YC'], focus: 'posture', muscles: ['bel', 'sirt', 'trapez'], loads: { bel: 1, boyun: 1 }, equipment: ['bodyweight'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 8, rest: 40, spr: 5 }, limits: { reps: [6, 15], sets: [2, 4] },
+    setup: 'Yüzüstü uzan, kollar başın önünde uzanmış, alın yerde ya da küçük bir havlu üstünde.', steps: ['Karnı hafifçe sık, kalçayı sık.', 'Kolları ve göğsü yerden birkaç santim kaldır; bakış yerde, boyun uzun.', '2 sn tut, yavaşça bırak.'], breath: 'Kaldırırken ver, inerken al.', mistakes: ['Başı geriye atmak', 'Yüksek kaldırmaya çalışmak', 'Bacakları savurmak'], safety: ['Küçük hareket yeterli; bel veya boyunda ağrı artarsa yüksekliği azalt.'], easier: ['bird-dog'], harder: [], notFor: ['Akut bel ağrısı'],
+    anim: { view: 'side', dur: 4, verified: true, kf: [{ ...PRONE, t: 0 }, { ...PRONE, t: 0.38, trunk: 84, neck: 82, armN: [80, 80, 80], armF: [80, 80, 80] }, { ...PRONE, t: 0.6, trunk: 84, neck: 82, armN: [80, 80, 80], armF: [80, 80, 80] }],
+      highlight: ['trunk'], trace: ['wrN'], contacts: [{ joint: 'hip', y: 212 }, { joint: 'anN', y: 212 }] } },
+  { id: 'band-chest-press', name: 'Bantla göğüs itiş', cat: 'strength', audience: ['YHC', 'YC'], focus: 'push', muscles: ['gogus', 'triceps', 'omuz'], loads: { omuz: 1 }, equipment: ['band'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 10, rest: 45, spr: 3 }, limits: { reps: [8, 15], sets: [2, 4] }, alt: ['wall-pushup'],
+    setup: 'Bandı göğüs hizasında arkandaki sabit bir noktaya bağla; uçları tutarak bir adım öne çık, eller göğsün yanında.', steps: ['Karnı sık, gövde dik.', 'Elleri öne doğru, göğüs hizasında itip kolları neredeyse düzleştir.', 'Kontrollü şekilde göğse geri getir.'], breath: 'İterken ver, geri gelirken al.', mistakes: ['Omuzları kaldırmak', 'Belden öne eğilmek', 'Dirsekleri kilitlemek'], safety: ['Omuz önünde ağrı olursa hareket aralığını küçült.'], easier: ['wall-pushup'], harder: ['knee-pushup'], notFor: [],
+    anim: { view: 'side', dur: 3, verified: true, kf: [
+      { ...STAND, t: 0, root: [150, 138], armN: ik(160, 112, -1, 90), armF: ik(158, 114, -1, 90) }, { ...STAND, t: 0.4, root: [150, 138], armN: ik(198, 106, -1, 90), armF: ik(196, 108, -1, 90) }, { ...STAND, t: 0.5, root: [150, 138], armN: ik(198, 106, -1, 90), armF: ik(196, 108, -1, 90) },
+    ], equip: [{ type: 'band', from: [6, 104], to: 'haN' }, { type: 'anchor', at: [6, 104] }], highlight: ['upperArmN', 'foreArmN'], angles: ['elN'], contacts: [{ joint: 'anN', y: 220 }] } },
+  { id: 'band-curl', name: 'Bantla biceps curl', cat: 'strength', audience: ['YHC', 'YC'], focus: 'arms', muscles: ['biceps', 'onkol'], loads: { dirsek: 1 }, equipment: ['band'], level: 1, intensity: 1, phases: ['main'],
+    mode: 'reps', dose: { sets: 3, reps: 12, rest: 40, spr: 3.5 }, limits: { reps: [10, 20], sets: [2, 4] },
+    setup: 'Bandın ortasına iki ayakla bas, uçlarını tut; kollar yanlarda, avuçlar öne.', steps: ['Dirsekleri gövdenin yanında sabit tut.', 'Elleri omuza doğru kaldır.', 'Bandın çekişine karşı yavaşça indir.'], breath: 'Kaldırırken ver.', mistakes: ['Gövdeyi sallamak', 'Dirsekleri öne almak'], safety: ['Bandın ayağın altından kaymayacağından emin ol.'], easier: [], harder: ['biceps-curl'], notFor: [],
+    anim: { ...CURL, equip: [{ type: 'band', from: [154, 222], to: 'haN' }] } },
 
   // ================= YC: kuvvet ve core =================
   { id: 'squat', name: 'Squat (vücut ağırlığı)', cat: 'strength', audience: ['YC'], focus: 'legs', muscles: ['on_bacak', 'kalca', 'arka_bacak'], loads: { diz: 2, kalca: 1 }, equipment: ['bodyweight'], level: 1, intensity: 2, phases: ['main'],

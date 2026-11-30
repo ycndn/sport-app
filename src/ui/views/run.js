@@ -112,7 +112,7 @@ export function render(app, main, params = []) {
       ended = true;
       const s = finishSession(A.session, { activeSec: clock.elapsed() / 1000, painAfter });
       app.update((pp) => { pp.sessions.push(s); pp.active = null; const pl = pp.plans[partKey(s.date, A.plan.part || 1)]; if (pl) pl.status = 'done'; pp.proposals.push(...generateProposals(pp, s.date)); });
-      keepAwake(false); summary(s);
+      keepAwake(false); summary(s); app.backup?.(true);
     };
     if (!regions.length) return done(null);
     modal(`<h2>Antrenman sonrası ağrı</h2><p class="muted small">Öncesiyle karşılaştırmak için (0–10)</p>${regions.map((r) => `<div class="row"><span class="grow">${REGIONS[r]}</span><input type="range" min="0" max="10" value="${A.session.painBefore?.[r] ?? 0}" data-r="${r}" style="max-width:55%"></div>`).join('')}

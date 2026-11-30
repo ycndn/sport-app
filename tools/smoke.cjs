@@ -106,6 +106,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
   d = await data(); ok(d.profiles.YHC.sessions.some((x) => x.together) && d.profiles.YC.sessions.some((x) => x.together), 'birlikte spor iki profile ayrı kaydedildi');
   ok(await p.isVisible('text=kaydını kendi telefonuna aktar'), 'diğer telefona aktarım seçeneği');
 
+  // Veri kaybı → yedek dosyasından geri yükleme
+  const backup = await p.evaluate(() => localStorage.getItem('ycspor.v2'));
+  const bkPath = path.join(require('os').tmpdir(), 'spor-yedek-test.json');
+  fs.writeFileSync(bkPath, JSON.stringify({ ...JSON.parse(backup), kind: 'backup' }));
+  await p.evaluate(() => localStorage.clear()); await p.goto(U); await p.waitForTimeout(300);
+  ok(await p.isVisible('[data-rs="file"]'), 'veri silinince açılışta geri yükleme seçeneği');
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('[data-rs="file"]')]); await fc.setFiles(bkPath); await p.waitForTimeout(500);
+  d = await data(); ok(d && d.profiles.YC.sessions.length >= 3 && d.profiles.YHC.sessions.length >= 1 && d.settings.owner, 'yedekten geri yüklendi (iki profil, sahip)');
   ok(errs.length === 0, 'konsol/sayfa hatası yok' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await b.close(); srv.close();
   console.log(fails ? `\n${fails} kontrol başarısız` : '\nTüm arayüz kontrolleri geçti'); process.exit(fails ? 1 : 0);

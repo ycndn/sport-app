@@ -3,6 +3,8 @@ import { createStore } from './engine/store.js';
 import { planDay, PLAN_V, partKey } from './engine/planner.js';
 import * as Program from './ui/views/program.js';
 import { checkUpdate } from './update.js';
+import { ghBackup, ghTest, ghList, ghRestore } from './engine/cloud.js';
+import { pickFile, saveFile } from './ui/dom.js';
 import { dayKey, weekday } from './engine/dates.js';
 import { esc, modal, toast, icon, $ } from './ui/dom.js';
 import { REGIONS, RED_FLAGS, DURATIONS } from './data/constants.js';
@@ -109,8 +111,14 @@ function welcome(main) {
   document.body.classList.add('focus');
   main.innerHTML = `<div class="lock"><h1>YC &amp; YHC Spor</h1><p class="muted">Bu telefon kimin? Her telefon kendi sahibinin profiliyle açılır; diğer profile geçiş her zaman mümkün.</p>
     <div class="grid2" style="width:100%;max-width:360px"><button class="btn big primary" data-who="YC">YC</button><button class="btn big" data-who="YHC" style="background:#0e9f8e;color:#fff;border-color:#0e9f8e">YHC</button></div>
-    <p class="muted small">Sağlık verilerin yalnızca bu cihazda saklanır.</p></div>`;
-  main.onclick = (e) => { const w = e.target.closest('[data-who]')?.dataset.who; if (!w) return; store.setSetting('owner', w); store.setSetting('active', w); unlocked.add(w); location.hash = store.profile(w).setupDone ? '#/' : '#/kurulum'; render(); };
+    <div class="card" style="width:100%;max-width:360px;text-align:left"><b>Daha önce kullandın mı?</b><p class="muted small">Veriler silindiyse yedekten geri yükleyebilirsin.</p>
+      <div class="stack"><button class="btn" data-rs="gh">GitHub yedeğinden geri yükle</button><button class="btn" data-rs="file">Yedek dosyasından geri yükle</button></div></div>
+    <p class="muted small">Sağlık verilerin bu cihazda ve yalnızca senin seçtiğin yedek yerinde saklanır.</p></div>`;
+  main.onclick = async (e) => {
+    const rs = e.target.closest('[data-rs]')?.dataset.rs;
+    if (rs === 'file') { const t = await pickFile(); if (t) restoreFrom(t); return; }
+    if (rs === 'gh') return ghRestoreDialog();
+    const w = e.target.closest('[data-who]')?.dataset.who; if (!w) return; store.setSetting('owner', w); store.setSetting('active', w); unlocked.add(w); location.hash = store.profile(w).setupDone ? '#/' : '#/kurulum'; render(); };
 }
 function lockScreen(main, pid) {
   document.body.classList.add('focus');
@@ -151,6 +159,64 @@ function render() {
   if (!store.isPersistent()) main.insertAdjacentHTML('afterbegin', `<div class="note warn small">Tarayıcı depolamasına erişilemiyor (gizli pencere olabilir). Veriler kapatınca kaybolur.</div>`);
   if (store.data.recovered) main.insertAdjacentHTML('afterbegin', `<div class="note bad small">Kayıtlı veri okunamadı ve yedeklenip sıfırlandı: ${esc(store.data.recovered)}</div>`);
 }
+
+// ---- Yedekleme ----
+function restoreFrom(text) {
+  try {
+    const ids = store.importText(text); let owner = null;
+    try { owner = JSON.parse(text).settings?.owner || null; } catch { /* yok */ }
+    if (owner && !store.settings().owner) { store.setSetting('owner', owner); store.setSetting('active', owner); }
+    toast('Geri yüklendi: ' + ids.join(', ')); location.hash = '#/'; render(); return true;
+  } catch (err) { toast(err.message, 4000); return false; }
+}
+export function ghRestoreDialog() {
+  const gh = store.settings().gh;
+  modal(`<h2>GitHub yedeğinden geri yükle</h2><label class="f">Gizli yedek deposu</label><input type="text" id="ghr" value="${esc(gh.repo || 'ycndn/spor-yedek')}" autocapitalize="off">
+    <label class="f">Anahtar (token)</label><input type="password" id="ght" value="${esc(gh.token || '')}" autocomplete="off">
+    <div id="ghl" class="stack" style="margin-top:10px"></div><div class="row" style="margin-top:12px"><button class="btn grow" data-act="close">Vazgeç</button><button class="btn primary grow" data-act="list">Yedekleri bul</button></div>`,
+  async (act, b, sh) => {
+    const cfg = { repo: sh.querySelector('#ghr').value.trim(), token: sh.querySelector('#ght').value.trim() };
+    try {
+      if (act === 'list') {
+        await ghTest(cfg); const files = await ghList(cfg);
+        sh.querySelector('#ghl').innerHTML = files.length ? files.map((f) => `<button class="btn" data-act="pick" data-f="${esc(f)}">${esc(f)}</button>`).join('') : '<p class="muted small">Bu depoda yedek bulunamadı.</p>';
+      }
+      if (act === 'pick') {
+        const text = await ghRestore(cfg, b.dataset.f);
+        store.setSetting('gh', { ...store.settings().gh, ...cfg, lastError: null });
+        return restoreFrom(text);
+      }
+    } catch (err) { toast(err.message, 4500); }
+  });
+}
+const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); };
+let bkTimer = null, bkBusy = false;
+app.backup = async (force = false) => {
+  const s = store.settings(), gh = s.gh;
+  if (!gh?.token || !gh.repo || bkBusy || !s.owner) return null;
+  if (!navigator.onLine) return null;
+  const wait = 15 * 60 * 1000 - (Date.now() - Date.parse(gh.lastAt || 0));
+  if (!force && wait > 0) { clearTimeout(bkTimer); bkTimer = setTimeout(() => app.backup(), wait + 1000); return null; }
+  const text = store.exportAll(), h = hash(JSON.stringify(store.data.profiles));
+  if (!force && h === gh.hash) return null;
+  bkBusy = true;
+  try { await ghBackup(gh, `yedek-${s.owner}.json`, text); store.setSetting('gh', { ...store.settings().gh, lastAt: new Date().toISOString(), lastError: null, hash: h }); return true; }
+  catch (err) { store.setSetting('gh', { ...store.settings().gh, lastError: err.message }); return false; }
+  finally { bkBusy = false; }
+};
+app.ghTest = ghTest; app.ghRestoreDialog = ghRestoreDialog;
+app.backupFile = async () => { const r = await saveFile(`spor-yedek-${app.today()}.json`, store.exportAll()); if (r !== 'cancel') store.setSetting('lastBackupAt', new Date().toISOString()); return r; };
+let lastProfilesHash = null;
+store.onChange(() => {
+  if (!store.settings().gh?.token) return;
+  const h = hash(JSON.stringify(store.data.profiles)); if (h === lastProfilesHash) return; lastProfilesHash = h;
+  clearTimeout(bkTimer); bkTimer = setTimeout(() => app.backup(), 60 * 1000);
+});
+setTimeout(() => app.backup(), 5000);
+window.addEventListener('online', () => app.backup());
+// Tarayıcıdan kalıcı depolama iste (otomatik temizlemeye karşı)
+app.persisted = null;
+navigator.storage?.persist?.().then((v) => { app.persisted = v; }).catch(() => {});
 
 window.addEventListener('hashchange', render);
 store.onChange(() => applyTheme());

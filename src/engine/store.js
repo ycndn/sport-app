@@ -16,7 +16,7 @@ export function freshProfile(id) {
   for (const e of EQUIPMENT) equipment[e.id] = { has: e.id === 'bodyweight', ...(e.weights ? { weights: [] } : {}), ...(e.levels ? { levels: [] } : {}) };
   for (const [k, v] of Object.entries(d.equipment)) equipment[k] = { ...equipment[k], ...structuredClone(v) };
   return {
-    id, name: d.name, setupDone: false, pin: null, metaUpdatedAt: now(),
+    id, name: d.name, setupDone: false, pin: null, metaUpdatedAt: '', // boş profil her yedekten 'eski' sayılır
     info: { age: null, height: null, weight: null, sex: null, experience: d.experience, limitations: [...d.limitations], goals: [...d.goals], days: [...d.days], courseDays: [...d.courseDays], dailyMinutes: d.dailyMinutes, sessionsPerDay: 1, sessionMinutes: d.dailyMinutes, weeklySessions: d.weeklySessions, performance: { pushups: null, pullups: null, plankSec: null, notes: '' }, medicalNote: '' },
     equipment,
     boxing: { currentLesson: id === 'YC' ? 13 : 0, consolidate: id === 'YC', course: null },
@@ -24,7 +24,7 @@ export function freshProfile(id) {
   };
 }
 export function freshData() {
-  return { schema: SCHEMA, app: APP, createdAt: now(), settings: { theme: 'auto', sound: true, vibrate: true, voice: true, owner: null, active: null, reminderTime: '19:00' }, profiles: Object.fromEntries(PROFILE_IDS.map((id) => [id, freshProfile(id)])) };
+  return { schema: SCHEMA, app: APP, createdAt: now(), settings: { theme: 'auto', sound: true, vibrate: true, voice: true, owner: null, active: null, reminderTime: '19:00', lastBackupAt: null, gh: { repo: '', token: '', lastAt: null, lastError: null, hash: null } }, profiles: Object.fromEntries(PROFILE_IDS.map((id) => [id, freshProfile(id)])) };
 }
 
 function validate(d) {
@@ -33,7 +33,9 @@ function validate(d) {
   if (d.schema > SCHEMA) throw new Error('Veri daha yeni bir uygulama sürümünden geliyor.');
   if (!d.profiles) throw new Error('Profil verisi eksik.');
   for (const id of PROFILE_IDS) d.profiles[id] = repairProfile(id, d.profiles[id]);
-  d.settings = { ...freshData().settings, ...(d.settings || {}) };
+  const fs = freshData().settings;
+  d.settings = { ...fs, ...(d.settings || {}) };
+  d.settings.gh = { ...fs.gh, ...(d.settings.gh || {}) };
   return d;
 }
 // Eksik alanları varsayılanla tamamlar; bozuk tipleri düzeltir (boş/hatalı veri senaryoları).
@@ -102,7 +104,7 @@ export function createStore(storage) {
     },
     touch: (rec) => { rec.updatedAt = now(); return rec; },
     exportProfile(id) { const p = structuredClone(data.profiles[id]); p.pin = null; p.active = null; return JSON.stringify({ app: APP, kind: 'profile', schema: SCHEMA, exportedAt: now(), profile: p }, null, 1); },
-    exportAll() { const d = structuredClone(data); for (const p of Object.values(d.profiles)) p.pin = null; return JSON.stringify({ ...d, kind: 'backup', exportedAt: now() }, null, 1); },
+    exportAll() { const d = structuredClone(data); for (const p of Object.values(d.profiles)) p.pin = null; if (d.settings) d.settings.gh = { repo: d.settings.gh?.repo || '' }; return JSON.stringify({ ...d, kind: 'backup', exportedAt: now() }, null, 1); },
     importText(text) {
       let obj; try { obj = JSON.parse(text); } catch { throw new Error('Dosya okunamadı (geçerli JSON değil).'); }
       if (obj?.app !== APP) throw new Error('Bu dosya bu uygulamaya ait değil.');

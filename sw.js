@@ -1,7 +1,7 @@
 // Çevrimdışı önbellek: uygulama kabuğu önce önbellekten, ağ varsa arka planda güncellenir.
-const VERSION = 'spor-v0.10.0';
+const VERSION = 'spor-v0.11.0';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'src/app.js', 'src/version.js', 'src/update.js', 'src/ui/dom.js', 'src/ui/fmt.js', 'src/ui/animator.js',
+  'src/app.js', 'src/version.js', 'src/update.js', 'src/engine/cloud.js', 'src/ui/dom.js', 'src/ui/fmt.js', 'src/ui/animator.js',
   'src/ui/views/home.js', 'src/ui/views/workout.js', 'src/ui/views/run.js', 'src/ui/views/library.js', 'src/ui/views/calendar.js',
   'src/ui/views/progress.js', 'src/ui/views/profile.js', 'src/ui/views/boxing.js', 'src/ui/views/mobility.js', 'src/ui/views/together.js', 'src/ui/views/program.js', 'src/data/benefits.js',
   'src/engine/skeleton.js', 'src/engine/store.js', 'src/engine/planner.js', 'src/engine/exercises.js', 'src/engine/progress.js',

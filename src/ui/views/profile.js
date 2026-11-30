@@ -43,7 +43,18 @@ export function render(app, main, _params, route) {
     <div class="row"><input type="time" id="rt" value="${app.store.settings().reminderTime}" style="max-width:140px"><button class="btn" data-a="ics">Takvime ekle (.ics)</button></div></div>
   <div class="card"><h2>Gizlilik</h2><p class="muted small">Tüm veriler yalnızca bu cihazda saklanır; sunucuya gönderilmez. PIN, profilin bu cihazda başkası tarafından açılmasını engeller.</p>
     <div class="row wrap"><button class="btn" data-a="pin">${p.pin ? 'PIN değiştir' : 'PIN belirle'}</button>${p.pin ? '<button class="btn danger" data-a="nopin">PIN kaldır</button>' : ''}</div></div>
-  <div class="card"><h2>Veri ve yedek</h2><p class="muted small">İki telefon arasında aktarım: “Profili dışa aktar” ile dosyayı diğer telefona gönder, orada “İçe aktar” de. Kayıtlar birleştirilir, silinmez.</p>
+  <div class="card"><h2>Otomatik GitHub yedeği</h2>
+    <p class="muted small">Veriler değiştikçe (en sık 15 dk'da bir) ve her antrenman sonunda <b>gizli</b> GitHub deponuza yedeklenir; eski sürümler Git geçmişinde kalır. Tarayıcı verisi silinirse açılış ekranından geri yüklenir.</p>
+    <label class="f">Gizli yedek deposu</label><input type="text" id="ghRepo" value="${esc(app.store.settings().gh.repo || 'ycndn/spor-yedek')}" autocapitalize="off" spellcheck="false">
+    <label class="f">Anahtar (fine-grained token)</label><input type="password" id="ghTok" value="${esc(app.store.settings().gh.token || '')}" autocomplete="off" placeholder="github_pat_…">
+    <div class="row wrap" style="margin-top:10px"><button class="btn primary" data-a="ghSave">Bağlan ve yedekle</button>${app.store.settings().gh.token ? '<button class="btn" data-a="ghNow">Şimdi yedekle</button><button class="btn" data-a="ghRestore">GitHub\'dan geri yükle</button><button class="btn danger" data-a="ghOff">Bağlantıyı kaldır</button>' : ''}</div>
+    <p class="small" style="margin-top:8px">${app.store.settings().gh.lastError ? `<span class="bad">Son deneme başarısız: ${esc(app.store.settings().gh.lastError)}</span>` : app.store.settings().gh.lastAt ? `<span class="ok">Son yedek: ${esc(new Date(app.store.settings().gh.lastAt).toLocaleString('tr-TR'))}</span>` : '<span class="muted">Henüz bağlı değil.</span>'}</p>
+    <details style="margin-top:6px"><summary class="small">Nasıl kurulur? (bir kez, 3 dk)</summary><ol class="small" style="padding-left:18px">
+      <li>GitHub'da <b>New repository</b> → ad: <code>spor-yedek</code> → <b>Private</b> seç → oluştur.</li>
+      <li>Settings → Developer settings → <b>Fine-grained tokens</b> → Generate new token.</li>
+      <li>Repository access: <b>Only select repositories</b> → <code>spor-yedek</code>. Permissions → Repository → <b>Contents: Read and write</b>. Süreyi en uzun seç (süre dolunca yenilemen gerekir).</li>
+      <li>Oluşan anahtarı kopyala, buraya yapıştır, “Bağlan ve yedekle”ye bas. İkinci telefonda aynı depo ve anahtar kullanılabilir.</li></ol></details></div>
+  <div class="card"><h2>Veri ve yedek</h2><p class="small ${app.persisted ? 'ok' : 'muted'}">${app.persisted ? 'Tarayıcı bu uygulamanın verilerini kalıcı olarak saklıyor.' : 'Uygulamayı ana ekrandan kullan; Safari geçmişini temizlemek ana ekran uygulamasının verisine genelde dokunmaz.'}</p>${app.store.settings().lastBackupAt ? `<p class="small muted">Son dosya yedeği: ${esc(new Date(app.store.settings().lastBackupAt).toLocaleDateString('tr-TR'))}</p>` : ''}<p class="muted small">İki telefon arasında aktarım: “Profili dışa aktar” ile dosyayı diğer telefona gönder, orada “İçe aktar” de. Kayıtlar birleştirilir, silinmez.</p>
     <div class="stack"><button class="btn" data-a="exp">${esc(p.name)} profilini dışa aktar</button><button class="btn" data-a="all">Tam yedek (iki profil)</button><button class="btn" data-a="imp">İçe aktar</button><button class="btn danger" data-a="reset">${esc(p.name)} verilerini sıfırla</button><button class="btn danger" data-a="wipe">Bu cihazdaki tüm verileri sil (iki profil)</button></div></div>
   <p class="muted small" style="text-align:center">YC &amp; YHC Spor · sürüm 0.1.0</p>`;
   main.innerHTML = form + extra;
@@ -53,7 +64,16 @@ export function render(app, main, _params, route) {
     if (t) { t.classList.toggle('on'); return; }
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
     if (a === 'exp') { const r = await saveFile(`spor-${p.id}-${app.today()}.json`, app.store.exportProfile(p.id)); if (r !== 'cancel') toast('Dosya hazır'); }
-    if (a === 'all') await saveFile(`spor-yedek-${app.today()}.json`, app.store.exportAll());
+    if (a === 'all') await app.backupFile();
+    if (a === 'ghSave' || a === 'ghNow') {
+      const cfg = { repo: main.querySelector('#ghRepo').value.trim(), token: main.querySelector('#ghTok').value.trim() };
+      try { if (a === 'ghSave') { await app.ghTest(cfg); app.store.setSetting('gh', { ...app.store.settings().gh, ...cfg, lastError: null, hash: null }); }
+        toast('Yedekleniyor…'); const r = await app.backup(true); toast(r ? 'Yedeklendi ✓' : 'Yedeklenemedi: ' + (app.store.settings().gh.lastError || 'bağlantı yok'), 4000); }
+      catch (err) { toast(err.message, 5000); }
+      return app.render();
+    }
+    if (a === 'ghRestore') return app.ghRestoreDialog();
+    if (a === 'ghOff' && (await confirmBox('GitHub yedek bağlantısı bu cihazdan kaldırılsın mı? (GitHub\'daki yedekler silinmez)', 'Kaldır'))) { app.store.setSetting('gh', { repo: '', token: '', lastAt: null, lastError: null, hash: null }); return app.render(); }
     if (a === 'imp') { const txt = await pickFile(); if (!txt) return; try { const ids = app.store.importText(txt); toast('Birleştirildi: ' + ids.join(', ')); app.render(); } catch (err) { toast(err.message, 4000); } }
     if (a === 'reset' && (await confirmBox(`${p.name} profilinin TÜM antrenman, ölçüm ve plan kayıtları silinsin mi? Önce yedek almanı öneririz.`, 'Sıfırla'))) { app.store.resetProfile(p.id); toast('Profil sıfırlandı'); app.go('#/kurulum'); }
     if (a === 'wipe' && (await confirmBox('Bu cihazdaki TÜM profiller, antrenmanlar, ölçümler ve ayarlar silinsin mi? Geri alınamaz.', 'Hepsini sil'))) { app.store.wipeAll(); app.unlocked.clear(); location.hash = '#/'; app.render(); return; }

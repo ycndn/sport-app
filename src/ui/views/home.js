@@ -48,6 +48,12 @@ export function render(app, main) {
 
   main.innerHTML = `
   ${app.update_?.available ? `<div class="card" style="border-color:var(--accent)"><div class="row between"><div><b>Yeni sürüm hazır</b><div class="muted small">Verilerin korunur, kaldığın yerden devam edersin.</div></div><button class="btn sm primary" data-a="upd">Güncelle</button></div></div>` : ''}
+  ${(() => { const s = app.store.settings(), gh = s.gh || {}, has = Object.values(app.store.data.profiles).some((x) => x.sessions.length || x.measurements.length);
+    if (gh.token && gh.lastError) return `<div class="card" style="border-color:var(--bad)"><b>GitHub yedeği başarısız</b><p class="small muted">${esc(gh.lastError)}</p><a class="btn sm" href="#/profil">Ayarları aç</a></div>`;
+    if (gh.token || !has) return '';
+    const last = s.lastBackupAt ? Math.floor((Date.now() - Date.parse(s.lastBackupAt)) / 86400000) : null;
+    if (last != null && last < 7) return '';
+    return `<div class="card" style="border-color:var(--warn)"><b>Verilerini yedekle</b><p class="small muted">${last == null ? 'Henüz yedek yok.' : `Son yedek ${last} gün önce.`} Tarayıcı verisi silinirse tüm kayıtlar gider.</p><div class="row wrap"><button class="btn sm primary" data-a="bkfile">Dosyaya yedekle (iCloud)</button><a class="btn sm" href="#/profil">Otomatik GitHub yedeği kur</a></div></div>`; })()}
   ${act ? `<div class="card" style="border-color:var(--warn)"><h3>Yarım kalan antrenman</h3><p class="muted small">${esc(fmtDay(act.session.date))} · %${Math.round(completion(act.session) * 100)} tamamlandı</p>
     <div class="row"><a class="btn primary grow" href="#/run">Devam et</a><button class="btn grow" data-a="finishActive">Kaydet ve bitir</button></div></div>` : ''}
   ${today}
@@ -79,6 +85,7 @@ export function render(app, main) {
       } catch { b.disabled = false; b.textContent = 'En güncel sürüme geç'; app.toast('Bağlantı yok: güncelleme kontrol edilemedi'); }
       return;
     }
+    if (a === 'bkfile') { await app.backupFile(); return app.render(); }
     if (a === 'checkin') app.checkin();
     if (a === 'start') {
       if (!p.checkins[d]) return app.checkin({ then: (pl) => (pl.mode === 'stop' ? app.render() : app.go('#/run')) });

@@ -43,6 +43,12 @@ test('profil dışa/içe aktarma: kayıtlar birleşir, kaybolmaz; yeni olan kaza
   assert.throws(() => B.importText('{"app":"baska"}'), /ait değil/);
   assert.throws(() => B.importText('çöp'), /okunamadı/);
 });
+test('test dönemi verileri (v1) tek seferlik silinir; tümünü silme', () => {
+  const st = memoryStorage(); st.setItem('ycspor.v1', '{"eski":1}');
+  const s = createStore(st); assert.equal(st.getItem('ycspor.v1'), null);
+  s.update('YC', (p) => { p.info.age = 30; }); s.wipeAll();
+  assert.equal(s.profile('YC').info.age, null); assert.equal(createStore(st).profile('YC').info.age, null);
+});
 test('PIN özetlenmiş saklanır ve doğrulanır', async () => {
   const { store } = mkStore(); await store.setPin('YC', '4321');
   assert.ok(!JSON.stringify(store.data).includes('4321'));

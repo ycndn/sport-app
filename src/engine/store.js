@@ -4,7 +4,9 @@
 import { PROFILE_IDS, PROFILE_DEFAULTS, EQUIPMENT } from '../data/constants.js';
 
 export const SCHEMA = 1;
-export const KEY = 'ycspor.v1';
+export const KEY = 'ycspor.v2';
+// Test döneminin verileri (v1) kullanıcı isteğiyle tek seferlik silinir
+export const LEGACY_KEYS = ['ycspor.v1'];
 const APP = 'yc-yhc-spor';
 const now = () => new Date().toISOString();
 
@@ -70,6 +72,10 @@ export function memoryStorage() { const m = new Map(); return { getItem: (k) => 
 export function createStore(storage) {
   let persistent = true, data, listeners = [];
   if (!storage) { try { storage = globalThis.localStorage; storage.setItem('__t', '1'); storage.removeItem('__t'); } catch { storage = memoryStorage(); persistent = false; } }
+  try {
+    for (const k of LEGACY_KEYS) storage.removeItem(k);
+    if (typeof storage.length === 'number' && storage.key) for (let i = storage.length - 1; i >= 0; i--) { const k = storage.key(i); if (k && k.startsWith('ycspor.v1.')) storage.removeItem(k); }
+  } catch { /* yok */ }
   const raw = (() => { try { return storage.getItem(KEY); } catch { persistent = false; return null; } })();
   if (!raw) data = freshData();
   else {
@@ -109,6 +115,7 @@ export function createStore(storage) {
       }
       save(); return ids;
     },
+    wipeAll() { data = freshData(); try { storage.removeItem(KEY); } catch { /* yok */ } listeners.forEach((fn) => { try { fn(data); } catch { /* */ } }); },
     resetProfile(id) { const pin = data.profiles[id].pin; data.profiles[id] = freshProfile(id); data.profiles[id].pin = pin; save(); },
     async setPin(id, pin) {
       if (!pin) { S.update(id, (p) => { p.pin = null; }); return; }

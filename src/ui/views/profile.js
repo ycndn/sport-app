@@ -44,7 +44,7 @@ export function render(app, main, _params, route) {
   <div class="card"><h2>Gizlilik</h2><p class="muted small">Tüm veriler yalnızca bu cihazda saklanır; sunucuya gönderilmez. PIN, profilin bu cihazda başkası tarafından açılmasını engeller.</p>
     <div class="row wrap"><button class="btn" data-a="pin">${p.pin ? 'PIN değiştir' : 'PIN belirle'}</button>${p.pin ? '<button class="btn danger" data-a="nopin">PIN kaldır</button>' : ''}</div></div>
   <div class="card"><h2>Veri ve yedek</h2><p class="muted small">İki telefon arasında aktarım: “Profili dışa aktar” ile dosyayı diğer telefona gönder, orada “İçe aktar” de. Kayıtlar birleştirilir, silinmez.</p>
-    <div class="stack"><button class="btn" data-a="exp">${esc(p.name)} profilini dışa aktar</button><button class="btn" data-a="all">Tam yedek (iki profil)</button><button class="btn" data-a="imp">İçe aktar</button><button class="btn danger" data-a="reset">${esc(p.name)} verilerini sıfırla</button></div></div>
+    <div class="stack"><button class="btn" data-a="exp">${esc(p.name)} profilini dışa aktar</button><button class="btn" data-a="all">Tam yedek (iki profil)</button><button class="btn" data-a="imp">İçe aktar</button><button class="btn danger" data-a="reset">${esc(p.name)} verilerini sıfırla</button><button class="btn danger" data-a="wipe">Bu cihazdaki tüm verileri sil (iki profil)</button></div></div>
   <p class="muted small" style="text-align:center">YC &amp; YHC Spor · sürüm 0.1.0</p>`;
   main.innerHTML = form + extra;
 
@@ -56,6 +56,7 @@ export function render(app, main, _params, route) {
     if (a === 'all') await saveFile(`spor-yedek-${app.today()}.json`, app.store.exportAll());
     if (a === 'imp') { const txt = await pickFile(); if (!txt) return; try { const ids = app.store.importText(txt); toast('Birleştirildi: ' + ids.join(', ')); app.render(); } catch (err) { toast(err.message, 4000); } }
     if (a === 'reset' && (await confirmBox(`${p.name} profilinin TÜM antrenman, ölçüm ve plan kayıtları silinsin mi? Önce yedek almanı öneririz.`, 'Sıfırla'))) { app.store.resetProfile(p.id); toast('Profil sıfırlandı'); app.go('#/kurulum'); }
+    if (a === 'wipe' && (await confirmBox('Bu cihazdaki TÜM profiller, antrenmanlar, ölçümler ve ayarlar silinsin mi? Geri alınamaz.', 'Hepsini sil'))) { app.store.wipeAll(); app.unlocked.clear(); location.hash = '#/'; app.render(); return; }
     if (a === 'pin' || a === 'nopin') {
       if (a === 'nopin') { await app.store.setPin(p.id, null); toast('PIN kaldırıldı'); return app.render(); }
       modal(`<h2>PIN belirle</h2><input class="pin" type="password" inputmode="numeric" maxlength="8" id="pin1" placeholder="4–8 rakam" style="margin:12px auto;display:block"><div class="row"><button class="btn grow" data-act="close">Vazgeç</button><button class="btn primary grow" data-act="ok">Kaydet</button></div>`,

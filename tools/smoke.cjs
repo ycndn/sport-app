@@ -16,7 +16,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
   const go = async (h) => { await p.goto(U + h); await p.waitForTimeout(250); };
   const shot = async (n) => SHOTS && p.screenshot({ path: path.join(SHOTS, n + '.png') });
   const overflow = () => p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-  const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('ycspor.v1')));
+  const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('ycspor.v2')));
 
   await go('');
   ok(await p.isVisible('[data-who="YC"]'), 'ilk açılış: profil seçimi');

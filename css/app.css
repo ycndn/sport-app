@@ -175,3 +175,10 @@ details.card[open] > summary::after { content: "－"; }
 .badge:not(.on) { opacity: .55; }
 .lock { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
 .pin { font-size: 1.8rem; letter-spacing: .5em; text-align: center; max-width: 220px; }
+
+/* basılı tutarak onay */
+.btn[data-hold] { position: relative; overflow: hidden; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.btn[data-hold]::after { content: ""; position: absolute; left: 0; bottom: 0; height: 5px; width: 0; background: currentColor; opacity: .55; }
+.btn[data-hold].holding::after { width: 100%; transition: width .6s linear; }
+.btn[data-hold] small { display: block; font-size: .66rem; font-weight: 600; opacity: .8; }
+.undo { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 64px); transform: translateX(-50%); z-index: 60; box-shadow: 0 6px 20px rgb(0 0 0 / .2); }

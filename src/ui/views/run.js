@@ -1,7 +1,7 @@
 // Aktif antrenman modu: büyük animasyon, geri sayım, set/tekrar, dinlenme, sonraki hareket, ses/titreşim,
 // duraklat/devam/atla/değiştir/bitir, set kaydı, hareket bazlı ağrı/zorluk, yarıda kalanı kaydetme, ekranı açık tutma.
 import { esc, modal, confirmBox, beep, vibrate, keepAwake } from '../dom.js';
-import { PLAY, PAUSE } from '../dom.js';
+import { PLAY, PAUSE, bindHold } from '../dom.js';
 import { fmtDur } from '../../engine/dates.js';
 import { createTimer } from '../../engine/timer.js';
 import { buildSteps, newSession, logSet, feedback, skipItem, completion, finishSession } from '../../engine/session.js';
@@ -39,6 +39,14 @@ export function render(app, main, params = []) {
     persist(); draw();
   }
   function advance() { A.stepIdx++; enter(); }
+  // Geri al: son elle yapılan ilerlemeden önceki durum (6 sn boyunca)
+  let undo = null;
+  const snapshot = () => { undo = { session: structuredClone(A.session), plan: structuredClone(A.plan), stepIdx: A.stepIdx, timer: stepTimer.serialize(), until: Date.now() + 6000 }; };
+  function doUndo() {
+    if (!undo) return;
+    A.session = undo.session; A.plan = undo.plan; A.stepIdx = undo.stepIdx; steps = buildSteps(A.plan);
+    stepTimer.restore(undo.timer, { maxGapMs: Infinity }); lastBeep = null; undo = null; anim = null; persist(); draw(); app.toast('Geri alındı');
+  }
 
   function draw() {
     const s = step(); if (!s) return;
@@ -54,7 +62,7 @@ export function render(app, main, params = []) {
         ${isTime ? `<div class="clock" id="clk">${fmtDur(s.sec)}</div>` : `
         <div class="row between"><span>Tekrar <span class="muted small">(hedef ${it.reps})</span></span><div class="stepper"><button data-a="r-" aria-label="Azalt">−</button><output id="reps">${e.sets[s.set]?.reps ?? it.reps}</output><button data-a="r+" aria-label="Artır">+</button></div></div>
         ${it.weight != null ? `<div class="row between"><span>Ağırlık (kg)</span><div class="stepper"><button data-a="w-">−</button><output id="wt">${it.weight}</output><button data-a="w+">+</button></div></div>` : ''}`}
-        <div class="run-ctrl"><button class="btn" data-a="pause">${paused ? PLAY : PAUSE}</button>${isTime ? `<button class="btn primary" data-a="done">Bitti</button>` : `<button class="btn primary" data-a="done">✓ Set bitti</button>`}<button class="btn" data-a="more">⋯</button></div>`;
+        <div class="run-ctrl"><button class="btn" data-a="pause">${paused ? PLAY : PAUSE}</button>${isTime ? `<button class="btn primary" data-a="done" data-hold>Erken bitir<small>basılı tut</small></button>` : `<button class="btn primary" data-a="done">✓ Set bitti</button>`}<button class="btn" data-a="more">⋯</button></div>`;
     } else if (s.kind === 'rest') {
       body = `<h2>${s.sideSwitch ? 'Taraf değiştir' : s.transition ? 'Hazırlan' : 'Dinlen'}</h2>
         <div class="clock rest" id="clk">${fmtDur(s.sec)}</div>
@@ -69,7 +77,7 @@ export function render(app, main, params = []) {
         ${nextIt ? `<div class="next" style="margin-top:12px">${thumb(EXERCISE_BY_ID[nextIt.exId])}<div class="grow"><span class="muted small">Sıradaki</span><br><b>${esc(EXERCISE_BY_ID[nextIt.exId].name)}</b></div></div>` : ''}
         <button class="btn big primary" data-a="fb" style="margin-top:12px">${nextIt ? 'Devam' : 'Antrenmanı bitir'}</button>`;
     }
-    main.innerHTML = `<div class="run"><div class="run-top"><button class="icon-btn" data-a="exit" aria-label="Çık">✕</button><div class="bar"><i style="width:${pct}%"></i></div><span class="small muted num" id="act">${fmtDur(clock.elapsed() / 1000)}</span></div>${body}
+    main.innerHTML = `<div class="run"><div class="run-top"><button class="icon-btn" data-a="exit" aria-label="Çık">✕</button><div class="bar"><i style="width:${pct}%"></i></div><span class="small muted num" id="act">${fmtDur(clock.elapsed() / 1000)}</span></div><button class="btn sm primary undo" data-a="undo" ${undo && undo.until > Date.now() ? '' : 'hidden'}>↶ Geri al</button>${body}
       <button class="btn sm ghost danger" data-a="flag">Uyuşma / baş dönmesi / yayılan ağrı var</button></div>`;
     const host = main.querySelector('.anim-host');
     const a = animOf(showEx.exId ? EXERCISE_BY_ID[showEx.exId] : ex);
@@ -83,6 +91,7 @@ export function render(app, main, params = []) {
     update();
   }
   function update() {
+    const ub = main.querySelector('[data-a="undo"]'); if (ub) ub.hidden = !(undo && undo.until > Date.now());
     const s = step(); if (!s) return;
     const act = main.querySelector('#act'); if (act) act.textContent = fmtDur(clock.elapsed() / 1000);
     if (!s.sec) return;
@@ -130,7 +139,9 @@ export function render(app, main, params = []) {
     if (a === 'w-' || a === 'w+') { const ws = (p.equipment.dumbbell.weights || []).map(Number).sort((x, y) => x - y); const o = main.querySelector('#wt'); const i = ws.indexOf(+o.textContent); o.textContent = ws[Math.max(0, Math.min(ws.length - 1, i + (a === 'w+' ? 1 : -1)))] ?? o.textContent; return; }
     if (a === 'pause') { paused = !paused; if (paused) { stepTimer.pause(); clock.pause(); } else { stepTimer.resume(); clock.resume(); } persist(); draw(); return; }
     if (a === 'plus') { stepTimer.addTime(15000); persist(); update(); return; }
+    if (a === 'undo') return doUndo();
     if (a === 'done') {
+      snapshot();
       if (s.kind === 'work') {
         const reps = main.querySelector('#reps'), wt = main.querySelector('#wt');
         if (s.last) logSet(A.session, it.uid, s.sec ? { dur: Math.round(stepTimer.elapsed() / 1000), weight: it.weight } : { reps: +reps.textContent, weight: wt ? +wt.textContent : it.weight });
@@ -142,7 +153,7 @@ export function render(app, main, params = []) {
     if (a === 'fb') {
       const e = A.session.entries[it.uid], pain = main.querySelector('#pain');
       const r = feedback(A.session, it.uid, { difficulty: e.difficulty, painChange: e.painChange, pain: e.painChange === 'artti' ? +pain.value : null });
-      if (r.blocked) { app.update((pp) => blockExercise(pp, it.exId, `Antrenmanda ağrıyı artırdı (${e.pain}/10)`)); app.toast(EXERCISE_BY_ID[it.exId].name + ' durduruldu; yeniden önerilmeyecek'); }
+      if (r.blocked) { undo = null; app.update((pp) => blockExercise(pp, it.exId, `Antrenmanda ağrıyı artırdı (${e.pain}/10)`)); app.toast(EXERCISE_BY_ID[it.exId].name + ' durduruldu; yeniden önerilmeyecek'); } else snapshot();
       advance(); return;
     }
     if (a === 'more') {
@@ -150,7 +161,7 @@ export function render(app, main, params = []) {
       modal(`<h2>${esc(EXERCISE_BY_ID[it.exId].name)}</h2><div class="stack" style="margin-top:10px"><button class="btn" data-act="skip">Bu hareketi atla</button>
         ${alts.length ? `<h3>Değiştir</h3><ul class="list">${alts.map((x) => `<li>${thumb(x)}<span class="grow">${esc(x.name)}</span><button class="btn sm" data-act="rep" data-id="${x.id}">Seç</button></li>`).join('')}</ul>` : ''}
         <button class="btn" data-act="close">Kapat</button></div>`, (act, bb) => {
-        if (act === 'skip') { A.stepIdx = skipItem(A.session, steps, A.stepIdx, it.uid); enter(); return true; }
+        if (act === 'skip') { confirmBox(EXERCISE_BY_ID[it.exId].name + ' atlansın mı? Bu hareketin kalan setleri yapılmamış sayılır.', 'Atla').then((y) => { if (y) { snapshot(); A.stepIdx = skipItem(A.session, steps, A.stepIdx, it.uid); enter(); } }); return true; }
         if (act === 'rep') {
           const uid = it.uid; A.plan = replaceItem(A.plan, uid, bb.dataset.id, p);
           const ni = A.plan.items.find((x) => x.uid === uid);
@@ -183,6 +194,7 @@ export function render(app, main, params = []) {
   };
   main.oninput = (e) => { if (e.target.id === 'pain') { main.querySelector('#plv').textContent = e.target.value; A.session.entries[itemOf(step()).uid].pain = +e.target.value; } };
 
+  bindHold(main, () => app.toast('Yanlışlıkla basmayı önlemek için basılı tut'));
   const iv = setInterval(() => { update(); if (++tick % 20 === 0) persist(); }, 250);
   const vis = () => { if (document.visibilityState === 'visible') { keepAwake(true); update(); } else persist(); };
   document.addEventListener('visibilitychange', vis);

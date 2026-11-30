@@ -1,7 +1,7 @@
 // Birlikte spor: tek telefonda bölünmüş ekran, ortak süre ve senkron zamanlayıcı, kişiye özel hareket/zorluk,
 // performanslar her profile ayrı kaydedilir. Diğer kişinin kaydı dosya ile kendi telefonuna aktarılır.
 import { esc, beep, vibrate, keepAwake, saveFile, modal } from '../dom.js';
-import { PLAY, PAUSE } from '../dom.js';
+import { PLAY, PAUSE, bindHold } from '../dom.js';
 import { fmtDur, uid } from '../../engine/dates.js';
 import { createTimer } from '../../engine/timer.js';
 import { planTogether } from '../../engine/planner.js';
@@ -52,7 +52,7 @@ function run(app, main, T, profs) {
       <div class="split">${profs.map((p) => { const x = phase === 'work' ? s[p.id] : (nxt || s)[p.id]; const ex = EXERCISE_BY_ID[x.exId];
         return `<div class="half" data-p="${p.id}"><div class="row between"><b>${esc(p.name)}</b><span class="small muted">${phase === 'work' ? '' : 'Sıradaki: '}${esc(ex.name)}</span></div><div class="small">${esc(x.text)}</div><div class="ah" data-ex="${ex.id}"></div>
           ${phase === 'rest' && ex.mode === 'reps' ? '' : ''}${phase === 'rest' && EXERCISE_BY_ID[s[p.id].exId].mode === 'reps' ? `<div class="row between small"><span>Yapılan tekrar</span><div class="stepper"><button data-r="${p.id}" data-d="-1">−</button><output id="r_${p.id}">${log[p.id][i]?.reps ?? s[p.id].reps ?? 0}</output><button data-r="${p.id}" data-d="1">+</button></div></div>` : ''}</div>`; }).join('')}</div>
-      <div class="run-ctrl"><button class="btn" data-a="pause">${paused ? PLAY : PAUSE}</button><button class="btn primary" data-a="skip">${phase === 'work' ? 'Aralığı bitir' : 'Devam'}</button><button class="btn" data-a="end">Bitir</button></div></div>`;
+      <div class="run-ctrl"><button class="btn" data-a="pause">${paused ? PLAY : PAUSE}</button><button class="btn primary" data-a="skip" ${phase === 'work' ? 'data-hold' : ''}>${phase === 'work' ? 'Aralığı bitir<small>basılı tut</small>' : 'Devam'}</button><button class="btn" data-a="end">Bitir</button></div></div>`;
     main.querySelectorAll('.ah').forEach((h) => { const a = animOf(EXERCISE_BY_ID[h.dataset.ex]); if (a) anims.push(mountAnimator(h, a, { compact: true })); });
   };
   const record = () => { const s = slot(); for (const p of profs) { const x = s[p.id], ex = EXERCISE_BY_ID[x.exId]; log[p.id][i] = { exId: x.exId, phase: s.phase, reps: ex.mode === 'reps' ? x.reps ?? null : null, dur: ex.mode === 'time' ? Math.min(x.dur || s.work, s.work) : null, weight: x.weight ?? null }; } };
@@ -90,6 +90,7 @@ function run(app, main, T, profs) {
     if (a === 'skip') next();
     if (a === 'end') modal(`<h2>Birlikte sporu bitir?</h2><p class="muted small">Şu ana kadar yapılanlar her profile kaydedilir.</p><div class="row" style="margin-top:12px"><button class="btn grow" data-act="close">Devam et</button><button class="btn primary grow" data-act="ok">Bitir</button></div>`, (act) => { if (act === 'ok') { end(); return true; } });
   };
+  bindHold(main, () => app.toast('Yanlışlıkla basmayı önlemek için basılı tut'));
   const iv = setInterval(tick, 200);
   document.addEventListener('visibilitychange', tick);
   window.addEventListener('hashchange', () => { clearInterval(iv); document.removeEventListener('visibilitychange', tick); keepAwake(false); anims.forEach((a) => a.destroy()); }, { once: true });

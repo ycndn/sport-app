@@ -16,6 +16,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
   const go = async (h) => { await p.goto(U + h); await p.waitForTimeout(250); };
   const shot = async (n) => SHOTS && p.screenshot({ path: path.join(SHOTS, n + '.png') });
   const overflow = () => p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  const hold = async (sel) => { const bb = await p.locator(sel).first().boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.waitForTimeout(750); await p.mouse.up(); await p.waitForTimeout(80); };
+  const press = async (sel) => ((await p.locator(sel).first().getAttribute('data-hold')) !== null ? hold(sel) : p.click(sel));
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('ycspor.v2')));
 
   await go('');
@@ -55,7 +57,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
     if (await p.isVisible('text=Tebrikler')) break;
     if (await p.isVisible('.modal [data-act="ok"]')) { await p.click('.modal [data-act="ok"]'); continue; }
     if (await p.isVisible('[data-a="dif"]')) { await p.click('[data-a="dif"][data-v="3"]'); await p.click('[data-a="pc"][data-v="ayni"]'); await p.click('[data-a="fb"]'); continue; }
-    await p.click('[data-a="done"]');
+    await press('[data-a="done"]');
   }
   d = await data(); const s = d.profiles.YC.sessions[0];
   ok(s && s.status === 'completed' && !d.profiles.YC.active, 'tam antrenman tamamlandı ve kaydedildi');
@@ -64,7 +66,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
 
   // Yarıda bırakma ve devam
   await go('#/antrenman'); await p.click('[data-a="regen"]'); await p.waitForTimeout(200);
-  await go('#/run'); await p.click('[data-a="done"]'); await p.waitForTimeout(100);
+  await go('#/run');
+  const st0 = (await data()).profiles.YC.active?.stepIdx ?? 0;
+  if (await p.locator('[data-a="done"][data-hold]').count()) { await p.click('[data-a="done"]'); await p.waitForTimeout(100); ok(((await data()).profiles.YC.active?.stepIdx ?? 0) === st0, 'kısa dokunuş erken bitirmez (basılı tut gerekli)'); }
+  await press('[data-a="done"]'); await p.waitForTimeout(150);
+  ok(await p.isVisible('[data-a="undo"]'), 'geri al düğmesi görünür');
+  await p.click('[data-a="undo"]'); await p.waitForTimeout(150);
+  ok(((await data()).profiles.YC.active?.stepIdx ?? 0) === st0, 'geri al önceki adıma döndürür');
+  await press('[data-a="done"]'); await p.waitForTimeout(100);
   await p.click('[data-a="exit"]'); await p.click('[data-act="later"]'); await p.waitForTimeout(200);
   await p.reload(); await p.waitForTimeout(300);
   ok(await p.isVisible('text=Yarım kalan antrenman'), 'yarım kalan antrenman yeniden açılışta görünür');
@@ -79,7 +88,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
 
   // Boks roundu
   await go('#/boks'); await shot('06-boks'); await p.click('[data-a="start"]'); await p.waitForTimeout(300);
-  await p.click('[data-a="skip"]'); await p.waitForTimeout(100); await p.click('[data-a="end"]'); await p.waitForTimeout(300);
+  await hold('[data-a="skip"]'); await p.waitForTimeout(100); await p.click('.run-ctrl [data-a="end"]'); await p.click('.modal [data-act="yes"]'); await p.waitForTimeout(300);
   d = await data(); ok(d.profiles.YC.sessions.some((x) => x.kind === 'boxing' && x.entries.shadow.sets.length === 1), 'shadow boxing roundu kaydedildi');
 
   // YHC profili + tema
@@ -92,7 +101,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'GEÇTİ ' : 'KALDI ') + 
 
   // Birlikte spor
   await go('#/birlikte'); await shot('09-birlikte'); await p.click('[data-a="go"]'); await p.waitForTimeout(300); await shot('10-birlikte-aktif');
-  for (let i = 0; i < 3; i++) { await p.click('[data-a="skip"]'); await p.waitForTimeout(80); }
+  for (let i = 0; i < 3; i++) { await press('[data-a="skip"]'); await p.waitForTimeout(80); }
   await p.click('.run-ctrl [data-a="end"]'); await p.click('.modal [data-act="ok"]'); await p.waitForTimeout(300);
   d = await data(); ok(d.profiles.YHC.sessions.some((x) => x.together) && d.profiles.YC.sessions.some((x) => x.together), 'birlikte spor iki profile ayrı kaydedildi');
   ok(await p.isVisible('text=kaydını kendi telefonuna aktar'), 'diğer telefona aktarım seçeneği');

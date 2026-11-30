@@ -1,7 +1,7 @@
 // YC — Boks Akademisi: ders durumu, teknikler (animasyonlu), kombinasyonlar, ayarlanabilir shadow boxing round zamanlayıcısı,
 // kurs günlerine göre haftalık ev planı.
 import { esc, beep, vibrate, speak, keepAwake } from '../dom.js';
-import { PLAY, PAUSE } from '../dom.js';
+import { PLAY, PAUSE, bindHold, confirmBox } from '../dom.js';
 import { fmtDur, fmtDay, uid } from '../../engine/dates.js';
 import { createTimer } from '../../engine/timer.js';
 import { weekOutline } from '../../engine/planner.js';
@@ -63,7 +63,7 @@ function startRounds(app, main, combos) {
       <div class="clock ${phase === 'rest' ? 'rest' : ''}" id="clk" style="font-size:5.5rem;margin-top:10vh">${fmtDur(cfg.round)}</div>
       <div style="text-align:center;font-size:2.4rem;font-weight:800;min-height:3rem" id="call">${esc(call)}</div>
       <p class="muted" style="text-align:center">${phase === 'work' ? 'Ayaklar hareketli, eller guard\'da, her kombinasyondan sonra dengeye dön.' : 'Nefesini düzenle, omuzları gevşet.'}</p>
-      <div class="run-ctrl" style="margin-top:auto"><button class="btn" data-a="pause">${paused ? PLAY : PAUSE}</button><button class="btn primary" data-a="skip">${phase === 'work' ? 'Roundu bitir' : 'Dinlenmeyi atla'}</button><button class="btn" data-a="end">Bitir</button></div></div>`;
+      <div class="run-ctrl" style="margin-top:auto"><button class="btn" data-a="pause">${paused ? PLAY : PAUSE}</button><button class="btn primary" data-a="skip" ${phase === 'work' ? 'data-hold' : ''}>${phase === 'work' ? 'Roundu bitir<small>basılı tut</small>' : 'Dinlenmeyi atla'}</button><button class="btn" data-a="end">Bitir</button></div></div>`;
   };
   const next = () => {
     if (phase === 'work') { done.push({ reps: null, dur: Math.round(T.elapsed() / 1000), done: true }); round++; if (round >= cfg.rounds) return end(); phase = 'rest'; }
@@ -93,9 +93,10 @@ function startRounds(app, main, combos) {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'pause') { paused = !paused; paused ? (T.pause(), active.pause()) : (T.resume(), active.resume()); draw(); }
     if (a === 'skip') next();
-    if (a === 'end') end();
+    if (a === 'end') { const wasPaused = paused; if (!paused) { paused = true; T.pause(); active.pause(); } confirmBox('Shadow boxing bitirilsin mi? Tamamlanan roundlar kaydedilir.', 'Bitir').then((y) => { if (y) end(); else if (!wasPaused) { paused = false; T.resume(); active.resume(); draw(); } }); }
   };
   main.onchange = null;
+  bindHold(main, () => app.toast('Yanlışlıkla basmayı önlemek için basılı tut'));
   const iv = setInterval(tick, 200);
   const vis = () => { if (document.visibilityState === 'visible') { keepAwake(true); tick(); } };
   document.addEventListener('visibilitychange', vis);

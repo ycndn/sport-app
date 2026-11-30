@@ -104,3 +104,23 @@ export function lineChart(points, { unit = '', h = 160 } = {}) {
 
 export const PLAY = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>';
 export const PAUSE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>';
+
+// Basılı tutarak onay: data-hold taşıyan düğme ~0,6 sn basılı tutulunca tıklanmış sayılır; kısa dokunuş yok sayılır.
+export const HOLD_MS = 600;
+export function bindHold(root, onShortTap) {
+  let t = null, btn = null;
+  const cancel = () => { clearTimeout(t); t = null; btn?.classList.remove('holding'); btn = null; };
+  root.onpointerdown = (e) => {
+    const b = e.target.closest('[data-hold]'); if (!b || b.disabled) return;
+    btn = b; b.classList.add('holding');
+    t = setTimeout(() => { const x = btn; cancel(); x.dataset.held = '1'; vibrate(30); x.click(); }, HOLD_MS);
+  };
+  root.onpointerup = root.onpointercancel = root.onpointerleave = () => { if (t) cancel(); };
+  if (root._holdClick) root.removeEventListener('click', root._holdClick, true);
+  root._holdClick = (e) => {
+    const b = e.target.closest('[data-hold]'); if (!b) return;
+    if (b.dataset.held) { delete b.dataset.held; return; }
+    e.stopImmediatePropagation(); e.preventDefault(); onShortTap?.(b);
+  };
+  root.addEventListener('click', root._holdClick, true);
+}
